@@ -45,7 +45,7 @@ curl -s "$B/todos"    # must print []
 4. Tests check the `status` and `error.code`. Do not fail a case only because the `error.message` text is different (spec section 5).
 5. Every error body must have this shape: `{"error":{"code":"...","message":"..."}}`.
 6. `createdAt` must be ISO 8601 UTC, e.g. `2026-12-30T09:30:00.000Z` (regex `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`).
-7. Emoji: Git Bash corrupts non-ASCII bytes in `curl -d`. The Unicode cases send ASCII-only JSON escapes (`é`), or a file made by `node` and sent with `--data-binary @file`.
+7. Emoji: Git Bash corrupts non-ASCII bytes in `curl -d`. The Unicode cases (TC12, TC16, TC17) build the body with `node` from code points (`String.fromCodePoint`) and send it with `--data-binary @file`. No command contains a non-ASCII byte.
 
 Shared curl flags used below: `-s -w '\nHTTP %{http_code}\n'`.
 
@@ -69,7 +69,7 @@ Shared curl flags used below: `-s -w '\nHTTP %{http_code}\n'`.
 | TC14 | Missing title | Error | high |
 | TC15 | Title 200 vs 201 ASCII chars | Edge (max length) | high |
 | TC16 | Title 200 vs 201 emoji (code points) | Edge (unicode/max) | high |
-| TC17 | Unicode title (é, CJK, emoji) round-trip | Edge (unicode) | medium |
+| TC17 | Unicode title (accented e, CJK, emoji) round-trip | Edge (unicode) | medium |
 | TC18 | Body is null / array / string | Edge (null) | medium |
 | TC19 | Wrong types, no coercion | Error | high |
 | TC20 | Malformed JSON | Error | high |
@@ -213,10 +213,11 @@ Expected:
 ```bash
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":" \t\n "}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"　 "}'
+node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:String.fromCodePoint(0x3000,0xA0)}))"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
 ```
 
-Expected: all three `HTTP 400`, `error.code` = `VALIDATION_ERROR`. (The third uses ideographic space and no-break space; JavaScript `trim()` removes both.)
+Expected: all three `HTTP 400`, `error.code` = `VALIDATION_ERROR`. (The third sends U+3000 ideographic space + U+00A0 no-break space from a node-made file; JavaScript `trim()` removes both. No todo is created.)
 
 ### TC13 — Empty-string title · medium
 
@@ -247,10 +248,10 @@ Expected:
 The files are made by `node` with an ASCII-only command, so Git Bash cannot corrupt them.
 
 ```bash
-node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:'\u{1F600}'.repeat(200)}))"
-node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:'\u{1F600}'.repeat(201)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(200)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(201)}))"
 curl -s -o data/qa/r16a.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji200.json
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===('\u{1F600}'.repeat(200)))"
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===String.fromCodePoint(0x1F600).repeat(200))"
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji201.json
 ```
 
@@ -260,13 +261,14 @@ Expected:
 
 ### TC17 — Unicode title round-trip · medium
 
-ASCII-only JSON escapes: `Café 中文 😀`.
+Title is `Caf<U+00E9> <U+4E2D><U+6587> <U+1F600>` (accented e, two CJK chars, emoji). It is built by `node` from code points and sent from a file. All commands are ASCII-only.
 
 ```bash
-curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Café 中文 😀"}'
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title==='Café 中文 \u{1F600}',[...t.title].length)"
+node -e "require('fs').writeFileSync('data/qa/u17.json', JSON.stringify({title:('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600))}))"
+curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/u17.json
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)),[...t.title].length)"
 curl -s -o data/qa/r17b.json "$B/todos/8"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title==='Café 中文 \u{1F600}')"
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)))"
 ```
 
 Expected: `HTTP 201`. First node check prints `8 true 9`. Second prints `true` (stored value is the same after GET).
@@ -366,14 +368,14 @@ Expected: first three `HTTP 400`, `VALIDATION_ERROR`. Final GET: `HTTP 200`, `{"
 ### TC24 — Malformed ids → INVALID_ID · high
 
 ```bash
-for id in abc 0 -1 1.5 01 1e3 0x1 ' 1'; do
-  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$id")"
+for id in abc 0 -1 1.5 01 1e3 0x1 %201; do
+  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$id"
 done
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"done":true}'
 curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/0"
 ```
 
-Expected: every line `HTTP 400` with `error.code` = `INVALID_ID`.
+Expected: every line `HTTP 400` with `error.code` = `INVALID_ID`. (`%201` is a leading space + `1`.) No line may return the todo list.
 
 ### TC25 — Missing ids → 404 · high
 
