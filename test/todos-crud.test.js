@@ -76,9 +76,9 @@ describe('CRUD', () => {
   });
 
   it('edge 9: client id and createdAt are ignored on POST and PATCH', async () => {
-    const created = await api.post('/todos').send({ title: 'A', id: 50, createdAt: 'x', priority: 1 });
+    const created = await api.post('/todos').send({ title: 'A', id: 50, createdAt: 'x', tags: ['x'] });
     expect(created.body.id).toBe(1);
-    expect(created.body).not.toHaveProperty('priority');
+    expect(created.body).not.toHaveProperty('tags');
     expect(created.body.createdAt).not.toBe('x');
     const patched = await api.patch('/todos/1').send({ title: 'B', id: 7, createdAt: 'y' });
     expect(patched.body).toEqual({ ...created.body, title: 'B' });
