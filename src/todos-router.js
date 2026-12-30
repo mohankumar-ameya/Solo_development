@@ -45,6 +45,11 @@ function createTodosRouter(store) {
     res.json(store.updateTodo(req.todoId, changes));
   });
 
+  router.patch('/:id/toggle', parseIdParam, requireTodo(store), (req, res) => {
+    const todo = store.findTodo(req.todoId);
+    res.json(store.updateTodo(req.todoId, { done: !todo.done }));
+  });
+
   router.delete('/:id', parseIdParam, requireTodo(store), (req, res) => {
     store.deleteTodo(req.todoId);
     res.status(204).end();
