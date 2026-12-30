@@ -1,13 +1,11 @@
-# Test Report — todo-api   Branch: feature/todo-api · 2026-12-30 15:10 IST
+# Test Report — todo-api   Branch: feature/todo-api · 2026-12-30 15:12 IST
 
-Summary: Total 32 · Passed 23 · Failed 6 · Inconclusive 3
+Summary: Total 32 · Passed 32 · Failed 0 · Inconclusive 0
 
-- Plan commit: 0b9d201 (test: plan for todo-api) · Runner: Test Execution Engineer · Git Bash on Windows 11, Node v24.14.0, curl 8.19.0
-- Prerequisites: npm install OK (0 vulnerabilities), one reset, `GET /todos` printed `[]`. Cases run in order TC01 → TC32.
-- **Root cause of all FAIL/INCONCLUSIVE results is in the test commands / shell, not the app.** No app defect was confirmed. Details per case.
-  - TC12 and TC17 send raw UTF-8 in `curl -d`; Git Bash corrupts it. TC12 then created an extra todo (id 5), so every later expected id is off by one (TC15, TC16, TC19, TC28, TC29, TC30).
-  - TC24 `-1`: node parses `-1` as a CLI option.
-- Actual final state before TC32: ids 1,3,4,5,6,7,8,9,10,11,12 (expected 1,3,…,11). Shift starts at TC12.
+- Plan commit: 58dff12 (ASCII-only fixes for TC12, TC16, TC17, TC24) · Runner: Test Execution Engineer · Git Bash on Windows 11, Node v24.14.0, curl 8.19.0
+- Prerequisites: `npm install` OK, one reset, `GET /todos` printed `[]`. Cases run in order TC01 → TC32 in one session.
+- Final state before TC32: ids 1,3,4,5,6,7,8,9,10,11 — matches the plan.
+- This run replaces the run-1 report (commit 1400c01), which failed only because of test-command defects since fixed in 58dff12.
 
 | ID | Title | Priority | Status |
 |---|---|---|---|
@@ -22,25 +20,25 @@ Summary: Total 32 · Passed 23 · Failed 6 · Inconclusive 3
 | TC09 | Delete same id again | high | PASS |
 | TC10 | Id is not reused after delete | high | PASS |
 | TC11 | Data and nextId survive restart | high | PASS |
-| TC12 | Whitespace-only title | high | INCONCLUSIVE |
+| TC12 | Whitespace-only title | high | PASS |
 | TC13 | Empty-string title | medium | PASS |
 | TC14 | Missing title | high | PASS |
-| TC15 | Title 200 vs 201 ASCII chars | high | FAIL |
-| TC16 | Title 200 vs 201 emoji (code points) | high | FAIL |
-| TC17 | Unicode title round-trip | medium | INCONCLUSIVE |
+| TC15 | Title 200 vs 201 ASCII chars | high | PASS |
+| TC16 | Title 200 vs 201 emoji (code points) | high | PASS |
+| TC17 | Unicode title round-trip | medium | PASS |
 | TC18 | Body is null / array / string | medium | PASS |
-| TC19 | Wrong types, no coercion | high | FAIL |
+| TC19 | Wrong types, no coercion | high | PASS |
 | TC20 | Malformed JSON | high | PASS |
 | TC21 | Wrong Content-Type on POST | medium | PASS |
 | TC22 | Empty PATCH / only unknown fields | medium | PASS |
 | TC23 | Invalid PATCH does not change data | high | PASS |
-| TC24 | Malformed ids → INVALID_ID | high | INCONCLUSIVE |
+| TC24 | Malformed ids → INVALID_ID | high | PASS |
 | TC25 | Missing ids → 404 | high | PASS |
 | TC26 | Check order on /todos/:id | medium | PASS |
 | TC27 | Unknown route and PUT | medium | PASS |
-| TC28 | Injection / path traversal in :id | critical | FAIL |
-| TC29 | Prototype pollution in body | high | FAIL |
-| TC30 | Stored HTML/script payload | medium | FAIL |
+| TC28 | Injection / path traversal in :id | critical | PASS |
+| TC29 | Prototype pollution in body | high | PASS |
+| TC30 | Stored HTML/script payload | medium | PASS |
 | TC31 | Oversized body | low | PASS |
 | TC32 | Corrupt data file at startup | medium | PASS |
 
@@ -50,7 +48,7 @@ Summary: Total 32 · Passed 23 · Failed 6 · Inconclusive 3
 
 **Status:** PASS
 
-**Notes:** The data-file check (`cat data/todos.json`) is written inside Expected, not in the command block, so it was not in the main run. I ran it afterwards on a fresh reset (same precondition); output is appended to Actual.
+**Notes:** The data-file check (`cat data/todos.json`) is in Expected, not the command block. I ran it right after the curl; it is in Actual.
 
 **Command:**
 
@@ -68,21 +66,13 @@ Expected: `HTTP 200`, body `[]`. File `data/todos.json` exists and contains `{"n
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
 []
 HTTP 200
---- data-file check (run after, fresh reset)
-rm -f data/todos.json
-npm start > /tmp/todo-server.log 2>&1 &
-sleep 2
-curl -s -w "\nHTTP %{http_code}\n" "$B/todos"
-[]
-HTTP 200
+echo "--- data-file check (from Expected)"
+--- data-file check (from Expected)
 cat data/todos.json; echo
 {
   "nextId": 1,
   "todos": []
 }
-PID=$(netstat -ano | grep ":3000 " | grep LISTENING | awk "{print \$5}" | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 19900 has been terminated.
-rm -f data/todos.json
 ```
 
 ## TC02 — Create todo with title only · critical
@@ -106,7 +96,7 @@ Expected: `HTTP 201`. Body:
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Buy milk"}'
-{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:35:38.591Z"}
+{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"}
 HTTP 201
 ```
 
@@ -128,7 +118,7 @@ Expected: `HTTP 201`. Body `{"id":2,"title":"Walk dog","done":true,"createdAt":"
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"  Walk dog  ","done":true}'
-{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:35:38.660Z"}
+{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:41:25.949Z"}
 HTTP 201
 ```
 
@@ -150,7 +140,7 @@ Expected: `HTTP 200`. Array of 2 items in this order: id `1` ("Buy milk", done f
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:35:38.660Z"}]
+[{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:41:25.949Z"}]
 HTTP 200
 ```
 
@@ -172,7 +162,7 @@ Expected: `HTTP 200`. Body `{"id":1,"title":"Buy milk","done":false,"createdAt":
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:35:38.591Z"}
+{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"}
 HTTP 200
 ```
 
@@ -194,7 +184,7 @@ Expected: `HTTP 200`. Body `{"id":1,"title":"Buy milk","done":true,"createdAt":"
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"done":true}'
-{"id":1,"title":"Buy milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"}
+{"id":1,"title":"Buy milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
 HTTP 200
 ```
 
@@ -219,7 +209,7 @@ Expected:
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"Buy oat milk","id":99,"createdAt":"2000-01-01T00:00:00.000Z","priority":"high"}'
-{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"}
+{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
 HTTP 200
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos/99"
 {"error":{"code":"NOT_FOUND","message":"todo 99 not found"}}
@@ -249,7 +239,7 @@ Expected:
 curl -s -i -X DELETE "$B/todos/2"
 HTTP/1.1 204 No Content
 X-Powered-By: Express
-Date: Wed, 30 Dec 2026 09:35:39 GMT
+Date: Wed, 30 Dec 2026 09:41:26 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
@@ -298,13 +288,15 @@ Expected: `HTTP 201`. `id` = `3` (not 2). `done` = `false`.
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Third"}'
-{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"}
+{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"}
 HTTP 201
 ```
 
 ## TC11 — Data and nextId survive restart · high
 
 **Status:** PASS
+
+**Notes:** The server was stopped with the Prerequisites stop command first (shown in Actual).
 
 **Command:**
 
@@ -327,35 +319,36 @@ Expected:
 echo "--- stop server (Prerequisites)"
 --- stop server (Prerequisites)
 PID=$(netstat -ano | grep ':3000 ' | grep LISTENING | awk '{print $5}' | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 23420 has been terminated.
+SUCCESS: The process with PID 38548 has been terminated.
 sleep 1
+netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
+port 3000 free
 npm start > /tmp/todo-server.log 2>&1 &
 sleep 2
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"}]
+[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"}]
 HTTP 200
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Fourth"}'
-{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:35:43.035Z"}
+{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"}
 HTTP 201
 ```
 
 ## TC12 — Whitespace-only title · high
 
-**Status:** INCONCLUSIVE
-
-**Notes:** Requests 1-2 matched (400 VALIDATION_ERROR). Request 3 returned 201 and created id 5 with title "�". The command passes literal non-ASCII bytes (U+3000 U+00A0) in `curl -d`; Git Bash corrupted them, so the server never received ideographic/no-break space. The plan note 7 says these cases use ASCII-only escapes, but the command contains raw UTF-8. Supplementary check (below) shows the app rejects U+3000+U+00A0 correctly when sent from a node-made file.
+**Status:** PASS
 
 **Command:**
 
 ```bash
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":" \t\n "}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"　 "}'
+node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:String.fromCodePoint(0x3000,0xA0)}))"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
 ```
 
 **Expected:**
 
-Expected: all three `HTTP 400`, `error.code` = `VALIDATION_ERROR`. (The third uses ideographic space and no-break space; JavaScript `trim()` removes both.)
+Expected: all three `HTTP 400`, `error.code` = `VALIDATION_ERROR`. (The third sends U+3000 ideographic space + U+00A0 no-break space from a node-made file; JavaScript `trim()` removes both. No todo is created.)
 
 **Actual:**
 
@@ -366,9 +359,10 @@ HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":" \t\n "}'
 {"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
 HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"　 "}'
-{"id":5,"title":"�","done":false,"createdAt":"2026-12-30T09:35:43.244Z"}
-HTTP 201
+node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:String.fromCodePoint(0x3000,0xA0)}))"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
+{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
+HTTP 400
 ```
 
 ## TC13 — Empty-string title · medium
@@ -421,9 +415,7 @@ HTTP 400
 
 ## TC15 — Title 200 vs 201 ASCII chars · high
 
-**Status:** FAIL
-
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: 200 chars → 201, 201 chars → 400 VALIDATION_ERROR, padded 200 → 201 trimmed. Expected ids 5, 6; got 6, 7.
+**Status:** PASS
 
 **Command:**
 
@@ -449,30 +441,28 @@ Expected:
 T200=$(node -e "process.stdout.write('a'.repeat(200))")
 T201=$(node -e "process.stdout.write('a'.repeat(201))")
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T200\"}"
-{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.672Z"}
+{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"}
 HTTP 201
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T201\"}"
 {"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
 HTTP 400
 # 200 chars after trim, with padding:
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"   $T200   \"}"
-{"id":7,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.812Z"}
+{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"}
 HTTP 201
 ```
 
 ## TC16 — Title 200 vs 201 emoji (code points) · high
 
-**Status:** FAIL
-
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: 200 emoji → 201, exact 200 code points / 400 UTF-16 units; 201 emoji → 400. Expected node output `7 200 400 true`; got `8 200 400 true`.
+**Status:** PASS
 
 **Command:**
 
 ```bash
-node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:'\u{1F600}'.repeat(200)}))"
-node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:'\u{1F600}'.repeat(201)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(200)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(201)}))"
 curl -s -o data/qa/r16a.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji200.json
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===('\u{1F600}'.repeat(200)))"
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===String.fromCodePoint(0x1F600).repeat(200))"
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji201.json
 ```
 
@@ -485,12 +475,12 @@ Expected:
 **Actual:**
 
 ```text
-node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:'\u{1F600}'.repeat(200)}))"
-node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:'\u{1F600}'.repeat(201)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(200)}))"
+node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(201)}))"
 curl -s -o data/qa/r16a.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji200.json
 HTTP 201
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===('\u{1F600}'.repeat(200)))"
-8 200 400 true
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===String.fromCodePoint(0x1F600).repeat(200))"
+7 200 400 true
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji201.json
 {"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
 HTTP 400
@@ -498,17 +488,16 @@ HTTP 400
 
 ## TC17 — Unicode title round-trip · medium
 
-**Status:** INCONCLUSIVE
-
-**Notes:** Command passes literal UTF-8 (`Café 中文 😀`) in `curl -d`; Git Bash corrupted it — stored title is "Caf� ?? ??". Node check printed `9 false 10` (expected `8 true 9`). Second check fetched /todos/8 (the emoji todo, because of the id shift) and printed `false`. Supplementary check (below) shows the app round-trips this title exactly when sent from a node-made file.
+**Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Café 中文 😀"}'
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title==='Café 中文 \u{1F600}',[...t.title].length)"
+node -e "require('fs').writeFileSync('data/qa/u17.json', JSON.stringify({title:('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600))}))"
+curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/u17.json
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)),[...t.title].length)"
 curl -s -o data/qa/r17b.json "$B/todos/8"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title==='Café 中文 \u{1F600}')"
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)))"
 ```
 
 **Expected:**
@@ -518,13 +507,14 @@ Expected: `HTTP 201`. First node check prints `8 true 9`. Second prints `true` (
 **Actual:**
 
 ```text
-curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Café 中文 😀"}'
+node -e "require('fs').writeFileSync('data/qa/u17.json', JSON.stringify({title:('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600))}))"
+curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/u17.json
 HTTP 201
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title==='Café 中文 \u{1F600}',[...t.title].length)"
-9 false 10
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)),[...t.title].length)"
+8 true 9
 curl -s -o data/qa/r17b.json "$B/todos/8"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title==='Café 中文 \u{1F600}')"
-false
+node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)))"
+true
 ```
 
 ## TC18 — Body is null / array / string · medium
@@ -563,9 +553,7 @@ HTTP 400
 
 ## TC19 — Wrong types, no coercion · high
 
-**Status:** FAIL
-
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: all five requests → 400 VALIDATION_ERROR, no todo created. Expected final ids 1,3,4,5,6,7,8; got 1,3,4,5,6,7,8,9.
+**Status:** PASS
 
 **Command:**
 
@@ -601,7 +589,7 @@ curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: applicat
 {"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
 HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:35:43.035Z"},{"id":5,"title":"�","done":false,"createdAt":"2026-12-30T09:35:43.244Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.672Z"},{"id":7,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.812Z"},{"id":8,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:35:44.056Z"},{"id":9,"title":"Caf� ?? ??","done":false,"createdAt":"2026-12-30T09:35:44.319Z"}]
+[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"}]
 HTTP 200
 ```
 
@@ -629,7 +617,7 @@ X-Powered-By: Express
 Content-Type: application/json; charset=utf-8
 Content-Length: 76
 ETag: W/"4c-sK7SF7kPVM47i59km/Gn/Xj5wno"
-Date: Wed, 30 Dec 2026 09:35:45 GMT
+Date: Wed, 30 Dec 2026 09:41:32 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
@@ -720,21 +708,19 @@ curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: appli
 {"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
 HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"}
+{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
 HTTP 200
 ```
 
 ## TC24 — Malformed ids → INVALID_ID · high
 
-**Status:** INCONCLUSIVE
-
-**Notes:** 7 of 8 loop ids + PATCH abc + DELETE 0 → 400 INVALID_ID as expected. For id `-1`, the command `node -e "..." "-1"` failed: node treated -1 as an option ("bad option: -1"), so curl requested `/todos/` and got the list (HTTP 200). The app was not tested with -1. Test-command defect (suggest `node -e "..." -- "$id"`).
+**Status:** PASS
 
 **Command:**
 
 ```bash
-for id in abc 0 -1 1.5 01 1e3 0x1 ' 1'; do
-  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$id")"
+for id in abc 0 -1 1.5 01 1e3 0x1 %201; do
+  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$id"
 done
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"done":true}'
 curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/0"
@@ -742,23 +728,22 @@ curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/0"
 
 **Expected:**
 
-Expected: every line `HTTP 400` with `error.code` = `INVALID_ID`.
+Expected: every line `HTTP 400` with `error.code` = `INVALID_ID`. (`%201` is a leading space + `1`.) No line may return the todo list.
 
 **Actual:**
 
 ```text
-for id in abc 0 -1 1.5 01 1e3 0x1 ' 1'; do
-  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$id")"
+for id in abc 0 -1 1.5 01 1e3 0x1 %201; do
+  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$id"
 done
 abc    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 0      {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
--1     C:\Program Files\nodejs\node.exe: bad option: -1
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:35:43.035Z"},{"id":5,"title":"�","done":false,"createdAt":"2026-12-30T09:35:43.244Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.672Z"},{"id":7,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.812Z"},{"id":8,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:35:44.056Z"},{"id":9,"title":"Caf� ?? ??","done":false,"createdAt":"2026-12-30T09:35:44.319Z"}] HTTP 200
+-1     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 1.5    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 01     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 1e3    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 0x1    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
- 1     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+%201   {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"done":true}'
 {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
 HTTP 400
@@ -842,7 +827,7 @@ HTTP 400
 
 **Status:** PASS
 
-**Notes:** The plan asks to check GET /todos/1 after the PUT but gives no command for it. Evidence: TC28 final list shows id 1 = "Buy oat milk".
+**Notes:** Expected asks that GET /todos/1 still returns "Buy oat milk" after the PUT; the plan gives no command. Evidence: the TC28 and TC31 lists show id 1 = "Buy oat milk".
 
 **Command:**
 
@@ -872,9 +857,7 @@ HTTP 404
 
 ## TC28 — Injection / path traversal in :id · critical
 
-**Status:** FAIL
-
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: all six requests → 400 INVALID_ID, no file content or stack trace, DELETE removed nothing (list identical to TC19 end). Expected final ids 1,3,4,5,6,7,8; got 1,3,4,5,6,7,8,9.
+**Status:** PASS
 
 **Command:**
 
@@ -916,15 +899,15 @@ curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/1%20OR%201=1"
 {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
 HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:35:43.035Z"},{"id":5,"title":"�","done":false,"createdAt":"2026-12-30T09:35:43.244Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.672Z"},{"id":7,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.812Z"},{"id":8,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:35:44.056Z"},{"id":9,"title":"Caf� ?? ??","done":false,"createdAt":"2026-12-30T09:35:44.319Z"}]
+[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"}]
 HTTP 200
 ```
 
 ## TC29 — Prototype pollution in body · high
 
-**Status:** FAIL
+**Status:** PASS
 
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: first POST → 201, done false, only 4 keys; PATCH → 400 VALIDATION_ERROR, todo 1 still "Buy oat milk" (see TC31 list); third POST → 201, done false, no isAdmin; server up (TC30/TC31 respond). Expected ids 9, 10; got 10, 11.
+**Notes:** Server-still-running check: no separate command in the plan. Evidence: TC30 and TC31 requests answered. Todo 1 title "Buy oat milk" confirmed in the TC31 list.
 
 **Command:**
 
@@ -946,21 +929,19 @@ Expected:
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"proto","__proto__":{"done":true,"isAdmin":true}}'
-{"id":10,"title":"proto","done":false,"createdAt":"2026-12-30T09:35:48.328Z"}
+{"id":9,"title":"proto","done":false,"createdAt":"2026-12-30T09:41:35.170Z"}
 HTTP 201
 curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"constructor":{"prototype":{"isAdmin":true}},"__proto__":{"title":"hacked"}}'
 {"error":{"code":"VALIDATION_ERROR","message":"body must include title or done"}}
 HTTP 400
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"after"}'
-{"id":11,"title":"after","done":false,"createdAt":"2026-12-30T09:35:48.441Z"}
+{"id":10,"title":"after","done":false,"createdAt":"2026-12-30T09:41:35.288Z"}
 HTTP 201
 ```
 
 ## TC30 — Stored HTML/script payload · medium
 
-**Status:** FAIL
-
-**Notes:** Cause: id shift +1. TC12 (3rd request) created an extra todo (id 5) because Git Bash corrupted its input. Behaviour otherwise matched: POST → 201, title stored exactly, Content-Type application/json. Expected id 11; got 12. The GET /todos/11 therefore returned todo "after", not the script payload (expected title `<script>alert(1)</script>`). Content-Type on GET is application/json; charset=utf-8.
+**Status:** PASS
 
 **Command:**
 
@@ -983,29 +964,29 @@ HTTP/1.1 201 Created
 X-Powered-By: Express
 Content-Type: application/json; charset=utf-8
 Content-Length: 97
-ETag: W/"61-UcxdF6SFlk/wKzt+OaL4RBZP+eE"
-Date: Wed, 30 Dec 2026 09:35:48 GMT
+ETag: W/"61-PnUGLIg3z2GKf0gdhaYqacIBHqk"
+Date: Wed, 30 Dec 2026 09:41:35 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"id":12,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:35:48.502Z"}curl -s -i "$B/todos/11"
+{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}curl -s -i "$B/todos/11"
 HTTP/1.1 200 OK
 X-Powered-By: Express
 Content-Type: application/json; charset=utf-8
-Content-Length: 77
-ETag: W/"4d-H2qSZgtDXP8VFWcNE1bN1D6TTok"
-Date: Wed, 30 Dec 2026 09:35:48 GMT
+Content-Length: 97
+ETag: W/"61-PnUGLIg3z2GKf0gdhaYqacIBHqk"
+Date: Wed, 30 Dec 2026 09:41:35 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"id":11,"title":"after","done":false,"createdAt":"2026-12-30T09:35:48.441Z"}
+{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}
 ```
 
 ## TC31 — Oversized body · low
 
 **Status:** PASS
 
-**Notes:** Spec gap (per plan): 413 with code VALIDATION_ERROR, JSON error shape, no HTML — accepted as 4xx in error shape.
+**Notes:** Spec gap (per plan): 413 with code VALIDATION_ERROR in the JSON error shape, no HTML, no stack trace.
 
 **Command:**
 
@@ -1029,7 +1010,7 @@ curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: applicat
 {"error":{"code":"VALIDATION_ERROR","message":"request entity too large"}}
 HTTP 413
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:35:38.591Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:35:39.282Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:35:43.035Z"},{"id":5,"title":"�","done":false,"createdAt":"2026-12-30T09:35:43.244Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.672Z"},{"id":7,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:35:43.812Z"},{"id":8,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:35:44.056Z"},{"id":9,"title":"Caf� ?? ??","done":false,"createdAt":"2026-12-30T09:35:44.319Z"},{"id":10,"title":"proto","done":false,"createdAt":"2026-12-30T09:35:48.328Z"},{"id":11,"title":"after","done":false,"createdAt":"2026-12-30T09:35:48.441Z"},{"id":12,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:35:48.502Z"}]
+[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"},{"id":9,"title":"proto","done":false,"createdAt":"2026-12-30T09:41:35.170Z"},{"id":10,"title":"after","done":false,"createdAt":"2026-12-30T09:41:35.288Z"},{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}]
 HTTP 200
 ```
 
@@ -1037,7 +1018,7 @@ HTTP 200
 
 **Status:** PASS
 
-**Notes:** First TC32 attempt was invalid because of a runner error on my side (my wrapper broke the stop command, so the old server stayed on port 3000). I stopped the server with the plan's exact command and reran TC32. Rerun output is below; first-attempt output is in the appendix.
+**Notes:** The server was stopped with the Prerequisites stop command first. Port checks before and after are shown. Cleanup `rm -f data/todos.json` done after the run.
 
 **Command:**
 
@@ -1062,7 +1043,7 @@ Cleanup: `rm -f data/todos.json` (reset).
 echo "--- stop server (Prerequisites)"
 --- stop server (Prerequisites)
 PID=$(netstat -ano | grep ':3000 ' | grep LISTENING | awk '{print $5}' | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 32092 has been terminated.
+SUCCESS: The process with PID 26552 has been terminated.
 sleep 1
 netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
 port 3000 free
@@ -1077,56 +1058,6 @@ exit=1
 cat data/todos.json
 {bad jsonecho "--- port check after"
 --- port check after
-netstat -ano | grep ":3000 " | grep LISTENING || echo "port 3000 free"
+netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
 port 3000 free
-```
-
----
-
-## Supplementary check (not part of test-plan.md)
-
-Run after TC32 on a fresh store, to see whether TC12/TC17 mismatches are app bugs. Inputs made by node and sent with `--data-binary` (same method as TC16). Store reset afterwards.
-
-Result: app rejects title U+3000+U+00A0 with 400 VALIDATION_ERROR, and round-trips `Café 中文 😀` exactly (`1 true 9`, then `true`).
-
-```text
-cd /f/Solo_development
-export B=http://localhost:3000
-rm -f data/todos.json
-npm start > /tmp/todo-server.log 2>&1 &
-sleep 2
-node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:'　 '}))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-node -e "require('fs').writeFileSync('data/qa/uni.json', JSON.stringify({title:'Café 中文 \u{1F600}'}))"
-curl -s -o data/qa/ru.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/uni.json
-HTTP 201
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/ru.json','utf8'));console.log(t.id,t.title==='Café 中文 \u{1F600}',[...t.title].length)"
-1 true 9
-curl -s -o data/qa/ru2.json "$B/todos/1"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/ru2.json','utf8'));console.log(t.title==='Café 中文 \u{1F600}')"
-true
-PID=$(netstat -ano | grep ':3000 ' | grep LISTENING | awk '{print $5}' | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 27396 has been terminated.
-rm -f data/todos.json
-```
-
-## Appendix — TC32 first attempt (invalid, runner error)
-
-```text
-PID=$(netstat -ano | grep ":3000 " | grep LISTENING | awk "{print }" | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-ERROR: The process "  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       32092" not found.
-sleep 1
-printf '{bad json' > data/todos.json
-npm start; echo "exit=$?"
-
-> todo-api@1.0.0 start
-> node src/server.js
-
-Failed to start: Data file F:\Solo_development\data\todos.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)
-exit=1
-cat data/todos.json
-{bad json
-(port 3000 still LISTENING on PID 32092 — the old server — after this attempt)
 ```
