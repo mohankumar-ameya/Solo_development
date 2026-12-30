@@ -13,7 +13,7 @@ As the owner of the Todo API, I want every request to need a secret API key, plu
 ## 2. Acceptance criteria
 
 1. The server reads the key from env var `API_KEY`. If `API_KEY` is unset, empty or whitespace-only, the server logs a clear error and exits with a non-zero code.
-2. Every request without a correct `X-API-Key` header returns `401 UNAUTHORIZED`. Exception: `GET /health` (see section 4, **pending owner confirmation**).
+2. Every request without a correct `X-API-Key` header returns `401 UNAUTHORIZED`. Exception: `GET /health` (see section 4, confirmed by the user).
 3. `GET /todos/stats` returns `200` with `total`, `done`, `pending` and `byPriority` (`low`, `medium`, `high`) counts over all todos.
 4. `DELETE /todos/completed` removes every todo with `done: true` and returns `200` with `{"deleted": n}`.
 5. `GET /health` returns `200` with `{"status":"ok","version":"<version from package.json>"}`.
@@ -76,9 +76,9 @@ Rules:
 - Auth applies to every method and path, except `GET /health` (below).
 - Never log the received key or `API_KEY`.
 
-### `GET /health` — new (no auth: pending owner confirmation)
+### `GET /health` — new (public, no auth)
 
-- **Pending:** the user said "every request needs X-API-Key". I asked whether `/health` may skip the key. Current default: **public** (no key needed), so uptime checks work without a secret. If the user says "protected", `/health` follows the normal auth rule and nothing else changes.
+- **Decision (user, 2026-12-30):** `GET /health` needs no key, so uptime checks work without the secret. It returns only status and version, so nothing private leaks.
 - Only `GET /health` is public. Other methods on `/health` follow normal auth: without key `401`, with key `404`.
 - `200`:
   ```json
@@ -124,7 +124,7 @@ Why `200` with a count instead of `204`: the count tells the caller what happene
 5. **Stats on empty store** — all counts `0`, all priority keys present.
 6. **Clear completed twice** — first call `{"deleted": n}`, second call `{"deleted": 0}`. Pending todos are not touched.
 7. **Clear completed then create** — the next id continues after the highest id ever used.
-8. **Health without key** — `200` (while `/health` is public).
+8. **Health without key** — `200`.
 
 ## 6. Non-goals
 
@@ -154,7 +154,7 @@ Why `200` with a count instead of `204`: the count tells the caller what happene
 2. Requirements: Node 18+ to run, Node 22.12+ for `npm test`.
 3. Setup: `npm install`, set `API_KEY`, `npm start`. Show Git Bash / macOS / Linux (`API_KEY=your-key npm start`) and PowerShell (`$env:API_KEY="your-key"; npm start`).
 4. Config table: `API_KEY`, `TODOS_FILE`.
-5. Authentication: header name, 401 behaviour, `/health` exception (if it stays public).
+5. Authentication: header name, 401 behaviour, `/health` exception.
 6. Todo object: all six fields with types and rules.
 7. Endpoint table: method, path, purpose, success status.
 8. One curl example per endpoint (bash, single-quoted JSON, includes `-H 'X-API-Key: your-key'`).
@@ -167,7 +167,7 @@ Do not put a real key in the README. Use `your-key` as the placeholder.
 
 | Earlier item | Now |
 |---|---|
-| All endpoints open | All endpoints need `X-API-Key`, except `GET /health` (pending). |
+| All endpoints open | All endpoints need `X-API-Key`, except `GET /health`. |
 | Error codes: 4 + `INTERNAL_ERROR` | Adds `UNAUTHORIZED` (401). |
 | Existing tests | Must send the key. Use a fixed test key passed to `createApp`. |
 
