@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { HttpError } = require('./errors');
-const { validateId, validateCreate } = require('./validate');
+const { validateId, validateCreate, validatePatch } = require('./validate');
 
 const parseJson = express.json({ strict: false });
 
@@ -15,6 +15,13 @@ function findTodoOr404(store, id) {
   const todo = store.findTodo(id);
   if (!todo) throw new HttpError(404, 'NOT_FOUND', `todo ${id} not found`);
   return todo;
+}
+
+function requireTodo(store) {
+  return (req, res, next) => {
+    findTodoOr404(store, req.todoId);
+    next();
+  };
 }
 
 function createTodosRouter(store) {
@@ -31,6 +38,16 @@ function createTodosRouter(store) {
 
   router.get('/:id', parseIdParam, (req, res) => {
     res.json(findTodoOr404(store, req.todoId));
+  });
+
+  router.patch('/:id', parseIdParam, requireTodo(store), parseJson, (req, res) => {
+    const changes = validatePatch(req.body);
+    res.json(store.updateTodo(req.todoId, changes));
+  });
+
+  router.delete('/:id', parseIdParam, requireTodo(store), (req, res) => {
+    store.deleteTodo(req.todoId);
+    res.status(204).end();
   });
 
   return router;

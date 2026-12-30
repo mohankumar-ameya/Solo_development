@@ -47,6 +47,22 @@ function createStore(file) {
       save({ nextId: data.nextId + 1, todos: [...data.todos, todo] });
       return todo;
     },
+    updateTodo(id, changes) {
+      let updated;
+      const todos = data.todos.map((todo) => {
+        if (todo.id !== id) return todo;
+        updated = { ...todo, ...changes };
+        return updated;
+      });
+      if (updated) save({ ...data, todos });
+      return updated;
+    },
+    deleteTodo(id) {
+      const todos = data.todos.filter((todo) => todo.id !== id);
+      if (todos.length === data.todos.length) return false;
+      save({ ...data, todos });
+      return true;
+    },
   };
 }
 
