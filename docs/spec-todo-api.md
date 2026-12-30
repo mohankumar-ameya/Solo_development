@@ -75,7 +75,9 @@ Base URL: `http://localhost:3000`. All request and response bodies are JSON (`Co
 | `:id` is not a positive integer in decimal form (`abc`, `0`, `-1`, `1.5`, `01`, `1e3`) | `400 INVALID_ID` |
 | `:id` is well formed but no todo has it | `404 NOT_FOUND` |
 
-`:id` rule as a regex: `^[1-9][0-9]*$`. The id check runs before the body check.
+`:id` rule as a regex: `^[1-9][0-9]*$`.
+
+Check order for `/todos/:id` routes: (1) id format → `400 INVALID_ID`, (2) todo exists → `404 NOT_FOUND`, (3) JSON parse → `400 INVALID_JSON`, (4) body rules → `400 VALIDATION_ERROR`. Example: `PATCH /todos/999` with `{}` → `404`.
 
 ### Endpoints
 
@@ -179,7 +181,7 @@ Every error response (400, 404, 500) uses this body:
 
 | Choice | Reason |
 |---|---|
-| Node.js 18+ | You asked for Node. 18+ is the oldest supported LTS line. |
+| Node.js 18+ to run, 22.12+ to run tests | You asked for Node. The server runs on 18+. Vitest 5 requires Node 22.12+, so `npm test` needs that. |
 | Express 4 | You asked for Express. 4 is stable and widely documented. |
 | JSON file via `fs` (sync read/write) | You asked for a JSON file. Sync writes in one process serialize naturally, so no lock is needed. |
 | Write to temp file, then `rename` | Stops a crash mid-write from corrupting the data file. |
