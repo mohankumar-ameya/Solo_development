@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { HttpError } = require('./errors');
-const { validateId, validateCreate, validatePatch } = require('./validate');
+const { validateId, validateCreate, validatePatch, validateListQuery } = require('./validate');
 
 const parseJson = express.json({ strict: false });
 
@@ -28,7 +28,7 @@ function createTodosRouter(store) {
   const router = express.Router();
 
   router.get('/', (req, res) => {
-    res.json(store.listTodos());
+    res.json(store.listTodos(validateListQuery(req.query)));
   });
 
   router.post('/', parseJson, (req, res) => {

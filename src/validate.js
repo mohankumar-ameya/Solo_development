@@ -7,6 +7,7 @@ const TITLE_MAX = 200;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PRIORITIES = ['low', 'medium', 'high'];
 const DEFAULT_PRIORITY = 'medium';
+const SORTS = ['created', 'due'];
 
 function invalid(message) {
   return new HttpError(400, 'VALIDATION_ERROR', message);
@@ -87,4 +88,22 @@ function validatePatch(body) {
   return changes;
 }
 
-module.exports = { DEFAULT_PRIORITY, validateId, validateCreate, validatePatch };
+function readQueryParam(query, name, allowed) {
+  if (!hasField(query, name)) return undefined;
+  const value = query[name];
+  if (typeof value !== 'string' || !allowed.includes(value)) {
+    throw invalid(`${name} must be one of ${allowed.join(', ')}`);
+  }
+  return value;
+}
+
+function validateListQuery(query) {
+  const done = readQueryParam(query, 'done', ['true', 'false']);
+  const sort = readQueryParam(query, 'sort', SORTS);
+  return {
+    done: done === undefined ? undefined : done === 'true',
+    sort: sort ?? 'created',
+  };
+}
+
+module.exports = { DEFAULT_PRIORITY, validateId, validateCreate, validatePatch, validateListQuery };

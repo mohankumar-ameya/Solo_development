@@ -25,11 +25,11 @@ describe('CRUD', () => {
     expect(new Date(res.body.createdAt).toISOString()).toBe(res.body.createdAt);
   });
 
-  it('AC3: lists todos by id ascending and gets one by id', async () => {
+  it('AC3: lists todos newest first and gets one by id', async () => {
     await api.post('/todos').send({ title: 'A' });
     await api.post('/todos').send({ title: 'B' });
     const list = await api.get('/todos');
-    expect(list.body.map((t) => t.id)).toEqual([1, 2]);
+    expect(list.body.map((t) => t.id)).toEqual([2, 1]);
     const one = await api.get('/todos/2');
     expect(one.status).toBe(200);
     expect(one.body.title).toBe('B');

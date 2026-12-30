@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DEFAULT_PRIORITY } = require('./validate');
+const { sortTodos } = require('./sort');
 
 const EMPTY_DATA = { nextId: 1, todos: [] };
 
@@ -53,8 +54,9 @@ function createStore(file) {
   }
 
   return {
-    listTodos() {
-      return [...data.todos].sort((a, b) => a.id - b.id);
+    listTodos({ done, sort }) {
+      const matching = done === undefined ? data.todos : data.todos.filter((todo) => todo.done === done);
+      return sortTodos(matching, sort);
     },
     findTodo(id) {
       return data.todos.find((todo) => todo.id === id);
