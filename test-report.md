@@ -1,1063 +1,980 @@
-# Test Report — todo-api   Branch: feature/todo-api · 2026-12-30 15:12 IST
+# Test Report — todo-enhancements   Branch: feature/todo-enhancements · 2026-12-30 15:53 IST
 
-Summary: Total 32 · Passed 32 · Failed 0 · Inconclusive 0
+Summary: Total 27 · Passed 27 · Failed 0 · Inconclusive 0
 
-- Plan commit: 58dff12 (ASCII-only fixes for TC12, TC16, TC17, TC24) · Runner: Test Execution Engineer · Git Bash on Windows 11, Node v24.14.0, curl 8.19.0
-- Prerequisites: `npm install` OK, one reset, `GET /todos` printed `[]`. Cases run in order TC01 → TC32 in one session.
-- Final state before TC32: ids 1,3,4,5,6,7,8,9,10,11 — matches the plan.
-- This run replaces the run-1 report (commit 1400c01), which failed only because of test-command defects since fixed in 58dff12.
+- Plan commit: 24fc3cd · Code under test: 28f0d89 · Runner: Test Execution Engineer · Git Bash on Windows 11, Node v24.14.0, curl 8.19.0
+- Prerequisites: `npm install` OK, Helpers block loaded, one `reset_store` printed `[]`. Cases run in order TC01 → TC27 in one shell session.
+- Phase A final state (Notes for the runner): `11,10,9,7,6,5,4,3,2,1` — matches the plan.
+- Every todo in every list response has exactly the 6 keys `id,title,done,priority,dueDate,createdAt`.
 
 | ID | Title | Priority | Status |
 |---|---|---|---|
-| TC01 | List on empty store | critical | PASS |
-| TC02 | Create todo with title only | critical | PASS |
-| TC03 | Create with trimmed title and done=true | high | PASS |
-| TC04 | List returns all, sorted by id | critical | PASS |
-| TC05 | Get one by id | critical | PASS |
-| TC06 | PATCH done only | critical | PASS |
-| TC07 | PATCH ignores id, createdAt, unknown fields | high | PASS |
-| TC08 | Delete todo | critical | PASS |
-| TC09 | Delete same id again | high | PASS |
-| TC10 | Id is not reused after delete | high | PASS |
-| TC11 | Data and nextId survive restart | high | PASS |
-| TC12 | Whitespace-only title | high | PASS |
-| TC13 | Empty-string title | medium | PASS |
-| TC14 | Missing title | high | PASS |
-| TC15 | Title 200 vs 201 ASCII chars | high | PASS |
-| TC16 | Title 200 vs 201 emoji (code points) | high | PASS |
-| TC17 | Unicode title round-trip | medium | PASS |
-| TC18 | Body is null / array / string | medium | PASS |
-| TC19 | Wrong types, no coercion | high | PASS |
-| TC20 | Malformed JSON | high | PASS |
-| TC21 | Wrong Content-Type on POST | medium | PASS |
-| TC22 | Empty PATCH / only unknown fields | medium | PASS |
-| TC23 | Invalid PATCH does not change data | high | PASS |
-| TC24 | Malformed ids → INVALID_ID | high | PASS |
-| TC25 | Missing ids → 404 | high | PASS |
-| TC26 | Check order on /todos/:id | medium | PASS |
-| TC27 | Unknown route and PUT | medium | PASS |
-| TC28 | Injection / path traversal in :id | critical | PASS |
-| TC29 | Prototype pollution in body | high | PASS |
-| TC30 | Stored HTML/script payload | medium | PASS |
-| TC31 | Oversized body | low | PASS |
-| TC32 | Corrupt data file at startup | medium | PASS |
+| TC01 | Create with defaults | critical | PASS |
+| TC02 | Create with priority and dueDate | critical | PASS |
+| TC03 | Create with low priority, done=true | high | PASS |
+| TC04 | Create with explicit dueDate null | medium | PASS |
+| TC05 | Default list is newest first | critical | PASS |
+| TC06 | sort=due: earliest first, nulls last | critical | PASS |
+| TC07 | done filter | critical | PASS |
+| TC08 | done filter + sort=due | high | PASS |
+| TC09 | PATCH priority and dueDate | high | PASS |
+| TC10 | PATCH dueDate null clears it | high | PASS |
+| TC11 | Toggle twice | critical | PASS |
+| TC12 | Toggle ignores body | high | PASS |
+| TC13 | Filter that matches nothing | medium | PASS |
+| TC14 | Invalid priority values | high | PASS |
+| TC15 | dueDate calendar and format validation | high | PASS |
+| TC16 | Past dates and century leap years | medium | PASS |
+| TC17 | Invalid query values | high | PASS |
+| TC18 | Unknown query params ignored | low | PASS |
+| TC19 | Invalid PATCH does not change data | high | PASS |
+| TC20 | Toggle with malformed or unknown id | high | PASS |
+| TC21 | Other methods on /toggle | medium | PASS |
+| TC22 | Round-1 regression subset | high | PASS |
+| TC23 | Query-string injection and prototype keys | critical | PASS |
+| TC24 | Type confusion in priority / dueDate body | high | PASS |
+| TC25 | Round-1 data file loads; not rewritten until a write | critical | PASS |
+| TC26 | sort=due with all nulls equals default | medium | PASS |
+| TC27 | Tie-breaks with equal createdAt | high | PASS |
 
 ---
 
-## TC01 — List on empty store · critical
+## TC01 — Create with defaults · critical
 
 **Status:** PASS
 
-**Notes:** The data-file check (`cat data/todos.json`) is in Expected, not the command block. I ran it right after the curl; it is in Actual.
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"A"}'
+```
+
+**Expected:**
+
+Expected: `HTTP 201`. Body `{"id":1,"title":"A","done":false,"priority":"medium","dueDate":null,"createdAt":"<ISO UTC>"}`. Exactly 6 keys; `dueDate` key is present with `null`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"A"}'
+{"id":1,"title":"A","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 201
+```
+
+## TC02 — Create with priority and dueDate · critical
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"B","priority":"high","dueDate":"2027-01-01"}'
+```
+
+**Expected:**
+
+Expected: `HTTP 201`. Body `{"id":2,"title":"B","done":false,"priority":"high","dueDate":"2027-01-01","createdAt":"<ISO UTC>"}`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"B","priority":"high","dueDate":"2027-01-01"}'
+{"id":2,"title":"B","done":false,"priority":"high","dueDate":"2027-01-01","createdAt":"2026-12-30T10:22:08.520Z"}
+HTTP 201
+```
+
+## TC03 — Create with low priority, done=true · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"C","priority":"low","dueDate":"2026-06-15","done":true}'
+```
+
+**Expected:**
+
+Expected: `HTTP 201`. `id` 3, `done` true, `priority` "low", `dueDate` "2026-06-15".
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"C","priority":"low","dueDate":"2026-06-15","done":true}'
+{"id":3,"title":"C","done":true,"priority":"low","dueDate":"2026-06-15","createdAt":"2026-12-30T10:22:08.585Z"}
+HTTP 201
+```
+
+## TC04 — Create with explicit dueDate null · medium
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"D","dueDate":null}'
+```
+
+**Expected:**
+
+Expected: `HTTP 201`. `id` 4, `priority` "medium", `dueDate` null.
+
+State now:
+
+| id | done | priority | dueDate |
+|---|---|---|---|
+| 1 | false | medium | null |
+| 2 | false | high | 2027-01-01 |
+| 3 | true | low | 2026-06-15 |
+| 4 | false | medium | null |
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"D","dueDate":null}'
+{"id":4,"title":"D","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.649Z"}
+HTTP 201
+```
+
+## TC05 — Default list is newest first · critical
+
+**Status:** PASS
+
+**Notes:** Every todo in the full body has exactly 6 keys (checked across all list responses in the log).
 
 **Command:**
 
 ```bash
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
+curl -s "$B/todos" | ids
+curl -s "$B/todos?sort=created" | ids
 ```
 
 **Expected:**
 
-Expected: `HTTP 200`, body `[]`. File `data/todos.json` exists and contains `{"nextId":1,"todos":[]}` (formatting may differ): `cat data/todos.json`.
+Expected:
+- First: `HTTP 200`, array of 4 todos, each with 6 keys.
+- `ids` prints `4,3,2,1` for both. (If two todos share the same `createdAt` ms, the tie-break is id descending, so the order is still `4,3,2,1`.)
 
 **Actual:**
 
 ```text
 curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
+[{"id":4,"title":"D","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.649Z"},{"id":3,"title":"C","done":true,"priority":"low","dueDate":"2026-06-15","createdAt":"2026-12-30T10:22:08.585Z"},{"id":2,"title":"B","done":false,"priority":"high","dueDate":"2027-01-01","createdAt":"2026-12-30T10:22:08.520Z"},{"id":1,"title":"A","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.451Z"}]
+HTTP 200
+curl -s "$B/todos" | ids
+4,3,2,1
+curl -s "$B/todos?sort=created" | ids
+4,3,2,1
+```
+
+## TC06 — sort=due: earliest first, nulls last · critical
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?sort=due"
+curl -s "$B/todos?sort=due" | ids
+```
+
+**Expected:**
+
+Expected: `HTTP 200`. `ids` prints `3,2,4,1` (3 = 2026-06-15, 2 = 2027-01-01, then nulls 4 and 1 newest first).
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?sort=due"
+[{"id":3,"title":"C","done":true,"priority":"low","dueDate":"2026-06-15","createdAt":"2026-12-30T10:22:08.585Z"},{"id":2,"title":"B","done":false,"priority":"high","dueDate":"2027-01-01","createdAt":"2026-12-30T10:22:08.520Z"},{"id":4,"title":"D","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.649Z"},{"id":1,"title":"A","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:08.451Z"}]
+HTTP 200
+curl -s "$B/todos?sort=due" | ids
+3,2,4,1
+```
+
+## TC07 — done filter · critical
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?done=true"
+curl -s "$B/todos?done=true" | ids
+curl -s "$B/todos?done=false" | ids
+```
+
+**Expected:**
+
+Expected: `HTTP 200`. `done=true` prints `3`. `done=false` prints `4,2,1`. Every item in the `done=true` body has `"done":true`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?done=true"
+[{"id":3,"title":"C","done":true,"priority":"low","dueDate":"2026-06-15","createdAt":"2026-12-30T10:22:08.585Z"}]
+HTTP 200
+curl -s "$B/todos?done=true" | ids
+3
+curl -s "$B/todos?done=false" | ids
+4,2,1
+```
+
+## TC08 — done filter + sort=due · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' "$B/todos?done=false&sort=due"
+curl -s "$B/todos?done=false&sort=due" | ids
+curl -s "$B/todos?sort=due&done=true" | ids
+```
+
+**Expected:**
+
+Expected: `HTTP 200`. `ids` prints `2,4,1`, then `3`.
+
+**Actual:**
+
+```text
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' "$B/todos?done=false&sort=due"
+HTTP 200
+curl -s "$B/todos?done=false&sort=due" | ids
+2,4,1
+curl -s "$B/todos?sort=due&done=true" | ids
+3
+```
+
+## TC09 — PATCH priority and dueDate · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"low","dueDate":"2026-12-31"}'
+```
+
+**Expected:**
+
+Expected: `HTTP 200`. Body `{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"<same as TC01>"}`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"low","dueDate":"2026-12-31"}'
+{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+```
+
+## TC10 — PATCH dueDate null clears it · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/2" -H 'Content-Type: application/json' -d '{"dueDate":null}'
+curl -s "$B/todos?sort=due" | ids
+```
+
+**Expected:**
+
+Expected:
+- PATCH: `HTTP 200`, `dueDate` null, `priority` still "high", `title` "B".
+- `ids` prints `3,1,4,2` (dated: 3 = 2026-06-15, 1 = 2026-12-31; then nulls 4, 2 newest first).
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/2" -H 'Content-Type: application/json' -d '{"dueDate":null}'
+{"id":2,"title":"B","done":false,"priority":"high","dueDate":null,"createdAt":"2026-12-30T10:22:08.520Z"}
+HTTP 200
+curl -s "$B/todos?sort=due" | ids
+3,1,4,2
+```
+
+## TC11 — Toggle twice · critical
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle"
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle"
+```
+
+**Expected:**
+
+Expected:
+- First: `HTTP 200`, `done` true.
+- Second: `HTTP 200`, `done` false.
+- In both: `title` "A", `priority` "low", `dueDate` "2026-12-31", `createdAt` same as TC01.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle"
+{"id":1,"title":"A","done":true,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle"
+{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+```
+
+## TC12 — Toggle ignores body · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle" -H 'Content-Type: application/json' -d '{bad'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle" -H 'Content-Type: application/json' -d '{"done":true,"title":"x","priority":"high"}'
+```
+
+**Expected:**
+
+Expected:
+- First: `HTTP 200` (not `INVALID_JSON`), `done` true.
+- Second: `HTTP 200`, `done` false (flipped, not set from the body). `title` still "A", `priority` still "low".
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle" -H 'Content-Type: application/json' -d '{bad'
+{"id":1,"title":"A","done":true,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1/toggle" -H 'Content-Type: application/json' -d '{"done":true,"title":"x","priority":"high"}'
+{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+```
+
+## TC13 — Filter that matches nothing · medium
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/3/toggle"
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?done=true"
+curl -s "$B/todos?done=false" | ids
+```
+
+**Expected:**
+
+Expected:
+- Toggle: `HTTP 200`, todo 3 `done` false.
+- `done=true`: `HTTP 200`, body `[]`.
+- `done=false` prints `4,3,2,1`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/3/toggle"
+{"id":3,"title":"C","done":false,"priority":"low","dueDate":"2026-06-15","createdAt":"2026-12-30T10:22:08.585Z"}
+HTTP 200
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos?done=true"
 []
 HTTP 200
-echo "--- data-file check (from Expected)"
---- data-file check (from Expected)
-cat data/todos.json; echo
-{
-  "nextId": 1,
-  "todos": []
-}
+curl -s "$B/todos?done=false" | ids
+4,3,2,1
 ```
 
-## TC02 — Create todo with title only · critical
+## TC14 — Invalid priority values · high
 
 **Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Buy milk"}'
+for p in '"High"' '"urgent"' '""' 'null' '1' '" high"' '"MEDIUM"'; do
+  printf '%-10s ' "$p"; curl -s -w ' HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"P\",\"priority\":$p}"
+done
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":null}'
+curl -s "$B/todos" | ids
 ```
 
 **Expected:**
 
-Expected: `HTTP 201`. Body:
-`{"id":1,"title":"Buy milk","done":false,"createdAt":"<ISO UTC>"}`
-- Exactly these 4 keys.
-- `createdAt` matches the ISO regex in "How to run". **Write down this `createdAt` value** — TC07 checks it.
+Expected: every request `HTTP 400`, `VALIDATION_ERROR`. Final `ids` still `4,3,2,1` (nothing created).
 
 **Actual:**
 
 ```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Buy milk"}'
-{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"}
-HTTP 201
+for p in '"High"' '"urgent"' '""' 'null' '1' '" high"' '"MEDIUM"'; do
+  printf '%-10s ' "$p"; curl -s -w ' HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"P\",\"priority\":$p}"
+done
+"High"     {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+"urgent"   {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+""         {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+null       {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+1          {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+" high"    {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+"MEDIUM"   {"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}} HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":null}'
+{"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}}
+HTTP 400
+curl -s "$B/todos" | ids
+4,3,2,1
 ```
 
-## TC03 — Create with trimmed title and done=true · high
+## TC15 — dueDate calendar and format validation · high
 
 **Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"  Walk dog  ","done":true}'
-```
-
-**Expected:**
-
-Expected: `HTTP 201`. Body `{"id":2,"title":"Walk dog","done":true,"createdAt":"<ISO UTC>"}`. Title has no leading or trailing spaces.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"  Walk dog  ","done":true}'
-{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:41:25.949Z"}
-HTTP 201
-```
-
-## TC04 — List returns all, sorted by id · critical
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-```
-
-**Expected:**
-
-Expected: `HTTP 200`. Array of 2 items in this order: id `1` ("Buy milk", done false), id `2` ("Walk dog", done true).
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":2,"title":"Walk dog","done":true,"createdAt":"2026-12-30T09:41:25.949Z"}]
-HTTP 200
-```
-
-## TC05 — Get one by id · critical
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-```
-
-**Expected:**
-
-Expected: `HTTP 200`. Body `{"id":1,"title":"Buy milk","done":false,"createdAt":"<same as TC02>"}`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-{"id":1,"title":"Buy milk","done":false,"createdAt":"2026-12-30T09:41:25.879Z"}
-HTTP 200
-```
-
-## TC06 — PATCH done only · critical
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"done":true}'
-```
-
-**Expected:**
-
-Expected: `HTTP 200`. Body `{"id":1,"title":"Buy milk","done":true,"createdAt":"<same as TC02>"}`. Title did not change.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"done":true}'
-{"id":1,"title":"Buy milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
-HTTP 200
-```
-
-## TC07 — PATCH ignores id, createdAt, unknown fields · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"Buy oat milk","id":99,"createdAt":"2000-01-01T00:00:00.000Z","priority":"high"}'
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/99"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Leap","dueDate":"2028-02-29"}'
+for d in '"2026-02-29"' '"2026-02-30"' '"2026-04-31"' '"2026-13-01"' '"2026-00-10"' '"2026-1-5"' '"20261231"' '"31-12-2026"' '"2026-12-31T10:00:00Z"' '""' '123' 'true' '{}'; do
+  printf '%-24s ' "$d"; curl -s -w ' HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"D\",\"dueDate\":$d}"
+done
 ```
 
 **Expected:**
 
 Expected:
-- First: `HTTP 200`. Body `{"id":1,"title":"Buy oat milk","done":true,"createdAt":"<same as TC02>"}`. No `priority` key. `createdAt` is not `2000-...`.
-- Second: `HTTP 404`, `NOT_FOUND` (no todo was moved to id 99).
+- `2028-02-29`: `HTTP 201`, `id` 5, `dueDate` "2028-02-29".
+- Every loop line: `HTTP 400`, `VALIDATION_ERROR`. No todo created.
 
 **Actual:**
 
 ```text
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"Buy oat milk","id":99,"createdAt":"2000-01-01T00:00:00.000Z","priority":"high"}'
-{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Leap","dueDate":"2028-02-29"}'
+{"id":5,"title":"Leap","done":false,"priority":"medium","dueDate":"2028-02-29","createdAt":"2026-12-30T10:22:11.220Z"}
+HTTP 201
+for d in '"2026-02-29"' '"2026-02-30"' '"2026-04-31"' '"2026-13-01"' '"2026-00-10"' '"2026-1-5"' '"20261231"' '"31-12-2026"' '"2026-12-31T10:00:00Z"' '""' '123' 'true' '{}'; do
+  printf '%-24s ' "$d"; curl -s -w ' HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"D\",\"dueDate\":$d}"
+done
+"2026-02-29"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-02-30"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-04-31"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-13-01"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-00-10"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-1-5"               {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"20261231"               {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"31-12-2026"             {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+"2026-12-31T10:00:00Z"   {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+""                       {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+123                      {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+true                     {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+{}                       {"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}} HTTP 400
+```
+
+## TC16 — Past dates and century leap years · medium
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Past","dueDate":"2000-01-01"}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Y2K leap","dueDate":"2000-02-29"}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"No leap","dueDate":"1900-02-29"}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"No leap","dueDate":"2100-02-29"}'
+```
+
+**Expected:**
+
+Expected:
+- `2000-01-01`: `HTTP 201`, `id` 6 (past dates allowed).
+- `2000-02-29`: `HTTP 201`, `id` 7.
+- `1900-02-29` and `2100-02-29`: `HTTP 400`, `VALIDATION_ERROR`.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Past","dueDate":"2000-01-01"}'
+{"id":6,"title":"Past","done":false,"priority":"medium","dueDate":"2000-01-01","createdAt":"2026-12-30T10:22:11.940Z"}
+HTTP 201
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Y2K leap","dueDate":"2000-02-29"}'
+{"id":7,"title":"Y2K leap","done":false,"priority":"medium","dueDate":"2000-02-29","createdAt":"2026-12-30T10:22:11.991Z"}
+HTTP 201
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"No leap","dueDate":"1900-02-29"}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"No leap","dueDate":"2100-02-29"}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+```
+
+## TC17 — Invalid query values · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+for q in 'done=yes' 'done=1' 'done=TRUE' 'done=True' 'done=' 'done' 'sort=foo' 'sort=DUE' 'sort=' 'sort=id' 'done=true&done=false' 'sort=due&sort=due' 'done%5B%5D=true'; do
+  printf '%-22s ' "$q"; curl -s -w ' HTTP %{http_code}\n' "$B/todos?$q"
+done
+```
+
+**Expected:**
+
+Expected: every line `HTTP 400`, `VALIDATION_ERROR`. No line returns a todo array.
+
+**Actual:**
+
+```text
+for q in 'done=yes' 'done=1' 'done=TRUE' 'done=True' 'done=' 'done' 'sort=foo' 'sort=DUE' 'sort=' 'sort=id' 'done=true&done=false' 'sort=due&sort=due' 'done%5B%5D=true'; do
+  printf '%-22s ' "$q"; curl -s -w ' HTTP %{http_code}\n' "$B/todos?$q"
+done
+done=yes               {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+done=1                 {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+done=TRUE              {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+done=True              {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+done=                  {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+done                   {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+sort=foo               {"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+sort=DUE               {"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+sort=                  {"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+sort=id                {"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+done=true&done=false   {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+sort=due&sort=due      {"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+done%5B%5D=true        {"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+```
+
+## TC18 — Unknown query params ignored · low
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' "$B/todos?page=2&order=asc&limit=1"
+curl -s "$B/todos?page=2&order=asc&limit=1" | ids
+```
+
+**Expected:**
+
+Expected: `HTTP 200`. `ids` prints `7,6,5,4,3,2,1` (same as no params).
+
+**Actual:**
+
+```text
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' "$B/todos?page=2&order=asc&limit=1"
 HTTP 200
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/99"
-{"error":{"code":"NOT_FOUND","message":"todo 99 not found"}}
+curl -s "$B/todos?page=2&order=asc&limit=1" | ids
+7,6,5,4,3,2,1
+```
+
+## TC19 — Invalid PATCH does not change data · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"high","dueDate":"2026-02-30"}'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"New","priority":"High"}'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"id":9,"createdAt":"2000-01-01T00:00:00.000Z"}'
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
+```
+
+**Expected:**
+
+Expected:
+- First three: `HTTP 400`, `VALIDATION_ERROR` (the third has no editable field).
+- GET: `HTTP 200`, `{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31",...}`. No partial write from the failed requests.
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"high","dueDate":"2026-02-30"}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"New","priority":"High"}'
+{"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"id":9,"createdAt":"2000-01-01T00:00:00.000Z"}'
+{"error":{"code":"VALIDATION_ERROR","message":"body must include title, done, priority or dueDate"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
+{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+```
+
+## TC20 — Toggle with malformed or unknown id · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+for id in abc 0 01 -1 1.5; do
+  printf '%-5s ' "$id"; curl -s -w ' HTTP %{http_code}\n' -X PATCH "$B/todos/$id/toggle"
+done
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc/toggle" -H 'Content-Type: application/json' -d '{bad'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999/toggle"
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999/toggle" -H 'Content-Type: application/json' -d '{bad'
+```
+
+**Expected:**
+
+Expected:
+- Loop lines and `abc` + junk body: `HTTP 400`, `INVALID_ID`.
+- `999` (both): `HTTP 404`, `NOT_FOUND`.
+
+**Actual:**
+
+```text
+for id in abc 0 01 -1 1.5; do
+  printf '%-5s ' "$id"; curl -s -w ' HTTP %{http_code}\n' -X PATCH "$B/todos/$id/toggle"
+done
+abc   {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+0     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+01    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+-1    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+1.5   {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc/toggle" -H 'Content-Type: application/json' -d '{bad'
+{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999/toggle"
+{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
+HTTP 404
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999/toggle" -H 'Content-Type: application/json' -d '{bad'
+{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
 HTTP 404
 ```
 
-## TC08 — Delete todo · critical
+## TC21 — Other methods on /toggle · medium
 
 **Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -i -X DELETE "$B/todos/2"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/2"
+for m in GET POST PUT DELETE; do
+  printf '%-7s ' "$m"; curl -s -w ' HTTP %{http_code}\n' -X "$m" "$B/todos/1/toggle"
+done
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
 ```
 
 **Expected:**
 
-Expected:
-- First command: status line `HTTP/1.1 204 No Content`, empty body.
-- Second command: `HTTP 404`, `error.code` = `NOT_FOUND`.
+Expected: all four `HTTP 404`, `NOT_FOUND`. GET `/todos/1` still `done` false (no method toggled it, DELETE did not delete it).
 
 **Actual:**
 
 ```text
-curl -s -i -X DELETE "$B/todos/2"
+for m in GET POST PUT DELETE; do
+  printf '%-7s ' "$m"; curl -s -w ' HTTP %{http_code}\n' -X "$m" "$B/todos/1/toggle"
+done
+GET     {"error":{"code":"NOT_FOUND","message":"Route GET /todos/1/toggle not found"}} HTTP 404
+POST    {"error":{"code":"NOT_FOUND","message":"Route POST /todos/1/toggle not found"}} HTTP 404
+PUT     {"error":{"code":"NOT_FOUND","message":"Route PUT /todos/1/toggle not found"}} HTTP 404
+DELETE  {"error":{"code":"NOT_FOUND","message":"Route DELETE /todos/1/toggle not found"}} HTTP 404
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
+{"id":1,"title":"A","done":false,"priority":"low","dueDate":"2026-12-31","createdAt":"2026-12-30T10:22:08.451Z"}
+HTTP 200
+```
+
+## TC22 — Round-1 regression subset · high
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/abc"
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/999"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"  R  "}'
+curl -s -i -X DELETE "$B/todos/8"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"R2"}'
+curl -s -w '\nHTTP %{http_code}\n' "$B/foo"
+```
+
+**Expected:**
+
+Expected, in order:
+1. `HTTP 400 INVALID_ID`
+2. `HTTP 404 NOT_FOUND`
+3. `HTTP 400 INVALID_JSON` (JSON body, not HTML)
+4. `HTTP 400 VALIDATION_ERROR`
+5. `HTTP 404 NOT_FOUND` (check order: 404 before body rules)
+6. `HTTP 201`, `id` 8, `title` "R" (trimmed), 6 keys
+7. `HTTP/1.1 204 No Content`, empty body
+8. `HTTP 201`, `id` 9 (id 8 not reused)
+9. `HTTP 404 NOT_FOUND`
+
+**Actual:**
+
+```text
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/abc"
+{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/999"
+{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
+HTTP 404
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":'
+{"error":{"code":"INVALID_JSON","message":"request body is not valid JSON"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
+{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{}'
+{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
+HTTP 404
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"  R  "}'
+{"id":8,"title":"R","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:14.414Z"}
+HTTP 201
+curl -s -i -X DELETE "$B/todos/8"
 HTTP/1.1 204 No Content
 X-Powered-By: Express
-Date: Wed, 30 Dec 2026 09:41:26 GMT
+Date: Wed, 30 Dec 2026 10:22:14 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/2"
-{"error":{"code":"NOT_FOUND","message":"todo 2 not found"}}
-HTTP 404
-```
-
-## TC09 — Delete same id again · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/2"
-```
-
-**Expected:**
-
-Expected: `HTTP 404`. Body `{"error":{"code":"NOT_FOUND","message":"..."}}`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/2"
-{"error":{"code":"NOT_FOUND","message":"todo 2 not found"}}
-HTTP 404
-```
-
-## TC10 — Id is not reused after delete · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Third"}'
-```
-
-**Expected:**
-
-Expected: `HTTP 201`. `id` = `3` (not 2). `done` = `false`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Third"}'
-{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"}
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"R2"}'
+{"id":9,"title":"R2","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:14.537Z"}
 HTTP 201
-```
-
-## TC11 — Data and nextId survive restart · high
-
-**Status:** PASS
-
-**Notes:** The server was stopped with the Prerequisites stop command first (shown in Actual).
-
-**Command:**
-
-```bash
-npm start > /tmp/todo-server.log 2>&1 &
-sleep 2
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Fourth"}'
-```
-
-**Expected:**
-
-Expected:
-- GET: `HTTP 200`. Array with ids `[1, 3]` in that order. id 1 is "Buy oat milk", done true.
-- POST: `HTTP 201`, `id` = `4`.
-
-**Actual:**
-
-```text
-echo "--- stop server (Prerequisites)"
---- stop server (Prerequisites)
-PID=$(netstat -ano | grep ':3000 ' | grep LISTENING | awk '{print $5}' | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 38548 has been terminated.
-sleep 1
-netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
-port 3000 free
-npm start > /tmp/todo-server.log 2>&1 &
-sleep 2
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"}]
-HTTP 200
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"Fourth"}'
-{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"}
-HTTP 201
-```
-
-## TC12 — Whitespace-only title · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":" \t\n "}'
-node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:String.fromCodePoint(0x3000,0xA0)}))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
-```
-
-**Expected:**
-
-Expected: all three `HTTP 400`, `error.code` = `VALIDATION_ERROR`. (The third sends U+3000 ideographic space + U+00A0 no-break space from a node-made file; JavaScript `trim()` removes both. No todo is created.)
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"   "}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":" \t\n "}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-node -e "require('fs').writeFileSync('data/qa/ws.json', JSON.stringify({title:String.fromCodePoint(0x3000,0xA0)}))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/ws.json
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-```
-
-## TC13 — Empty-string title · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":""}'
-```
-
-**Expected:**
-
-Expected: `HTTP 400`, `VALIDATION_ERROR`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":""}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-```
-
-## TC14 — Missing title · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"done":true}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{}'
-```
-
-**Expected:**
-
-Expected: both `HTTP 400`, `VALIDATION_ERROR`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"done":true}'
-{"error":{"code":"VALIDATION_ERROR","message":"title is required"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{}'
-{"error":{"code":"VALIDATION_ERROR","message":"title is required"}}
-HTTP 400
-```
-
-## TC15 — Title 200 vs 201 ASCII chars · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-T200=$(node -e "process.stdout.write('a'.repeat(200))")
-T201=$(node -e "process.stdout.write('a'.repeat(201))")
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T200\"}"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T201\"}"
-# 200 chars after trim, with padding:
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"   $T200   \"}"
-```
-
-**Expected:**
-
-Expected:
-- 200 chars: `HTTP 201`, `id` = `5`, title is 200 `a`.
-- 201 chars: `HTTP 400`, `VALIDATION_ERROR`. No todo created.
-- 200 + spaces: `HTTP 201`, `id` = `6`, title is 200 `a` (no spaces).
-
-**Actual:**
-
-```text
-T200=$(node -e "process.stdout.write('a'.repeat(200))")
-T201=$(node -e "process.stdout.write('a'.repeat(201))")
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T200\"}"
-{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"}
-HTTP 201
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"$T201\"}"
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-# 200 chars after trim, with padding:
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{\"title\":\"   $T200   \"}"
-{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"}
-HTTP 201
-```
-
-## TC16 — Title 200 vs 201 emoji (code points) · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(200)}))"
-node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(201)}))"
-curl -s -o data/qa/r16a.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji200.json
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===String.fromCodePoint(0x1F600).repeat(200))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji201.json
-```
-
-**Expected:**
-
-Expected:
-- 200 emoji: `HTTP 201`. The node check prints `7 200 400 true` (id 7, 200 code points, 400 UTF-16 units, exact match).
-- 201 emoji: `HTTP 400`, `VALIDATION_ERROR`.
-
-**Actual:**
-
-```text
-node -e "require('fs').writeFileSync('data/qa/emoji200.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(200)}))"
-node -e "require('fs').writeFileSync('data/qa/emoji201.json', JSON.stringify({title:String.fromCodePoint(0x1F600).repeat(201)}))"
-curl -s -o data/qa/r16a.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji200.json
-HTTP 201
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r16a.json','utf8'));console.log(t.id,[...t.title].length,t.title.length,t.title===String.fromCodePoint(0x1F600).repeat(200))"
-7 200 400 true
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/emoji201.json
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-```
-
-## TC17 — Unicode title round-trip · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-node -e "require('fs').writeFileSync('data/qa/u17.json', JSON.stringify({title:('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600))}))"
-curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/u17.json
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)),[...t.title].length)"
-curl -s -o data/qa/r17b.json "$B/todos/8"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)))"
-```
-
-**Expected:**
-
-Expected: `HTTP 201`. First node check prints `8 true 9`. Second prints `true` (stored value is the same after GET).
-
-**Actual:**
-
-```text
-node -e "require('fs').writeFileSync('data/qa/u17.json', JSON.stringify({title:('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600))}))"
-curl -s -o data/qa/r17.json -w 'HTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json; charset=utf-8' --data-binary @data/qa/u17.json
-HTTP 201
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17.json','utf8'));console.log(t.id,t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)),[...t.title].length)"
-8 true 9
-curl -s -o data/qa/r17b.json "$B/todos/8"
-node -e "const t=JSON.parse(require('fs').readFileSync('data/qa/r17b.json','utf8'));console.log(t.title===('Caf'+String.fromCodePoint(0xE9)+' '+String.fromCodePoint(0x4E2D,0x6587)+' '+String.fromCodePoint(0x1F600)))"
-true
-```
-
-## TC18 — Body is null / array / string · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d 'null'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '[{"title":"x"}]'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '"Buy milk"'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":null}'
-```
-
-**Expected:**
-
-Expected: all four `HTTP 400`, `VALIDATION_ERROR`. No todo created.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d 'null'
-{"error":{"code":"VALIDATION_ERROR","message":"body must be a JSON object"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '[{"title":"x"}]'
-{"error":{"code":"VALIDATION_ERROR","message":"body must be a JSON object"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '"Buy milk"'
-{"error":{"code":"VALIDATION_ERROR","message":"body must be a JSON object"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":null}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be a string"}}
-HTTP 400
-```
-
-## TC19 — Wrong types, no coercion · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":123}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":["a"]}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":"true"}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":1}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":null}'
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-```
-
-**Expected:**
-
-Expected: first five `HTTP 400`, `VALIDATION_ERROR`. The final list still has only ids `1, 3, 4, 5, 6, 7, 8` (no new todo).
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":123}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be a string"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":["a"]}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be a string"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":"true"}'
-{"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":1}'
-{"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","done":null}'
-{"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"}]
-HTTP 200
-```
-
-## TC20 — Malformed JSON · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -i -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{'title':'x'}"
-```
-
-**Expected:**
-
-Expected: both `HTTP 400`, `error.code` = `INVALID_JSON`. Response `Content-Type` is `application/json` (not Express's HTML error page). No stack trace in the body.
-
-**Actual:**
-
-```text
-curl -s -i -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":'
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Content-Type: application/json; charset=utf-8
-Content-Length: 76
-ETag: W/"4c-sK7SF7kPVM47i59km/Gn/Xj5wno"
-Date: Wed, 30 Dec 2026 09:41:32 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":{"code":"INVALID_JSON","message":"request body is not valid JSON"}}curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d "{'title':'x'}"
-{"error":{"code":"INVALID_JSON","message":"request body is not valid JSON"}}
-HTTP 400
-```
-
-## TC21 — Wrong Content-Type on POST · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: text/plain' -d '{"title":"x"}'
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -d '{"title":"x"}'
-```
-
-**Expected:**
-
-Expected: both `HTTP 400`, `VALIDATION_ERROR` (body not parsed, so title is missing — spec edge case 7). The second sends curl's default `application/x-www-form-urlencoded`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: text/plain' -d '{"title":"x"}'
-{"error":{"code":"VALIDATION_ERROR","message":"title is required"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -d '{"title":"x"}'
-{"error":{"code":"VALIDATION_ERROR","message":"title is required"}}
-HTTP 400
-```
-
-## TC22 — Empty PATCH / only unknown fields · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{}'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"high","id":5}'
-```
-
-**Expected:**
-
-Expected: both `HTTP 400`, `VALIDATION_ERROR`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{}'
-{"error":{"code":"VALIDATION_ERROR","message":"body must include title or done"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"priority":"high","id":5}'
-{"error":{"code":"VALIDATION_ERROR","message":"body must include title or done"}}
-HTTP 400
-```
-
-## TC23 — Invalid PATCH does not change data · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"   "}'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"done":"yes"}'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"New","done":null}'
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-```
-
-**Expected:**
-
-Expected: first three `HTTP 400`, `VALIDATION_ERROR`. Final GET: `HTTP 200`, `{"id":1,"title":"Buy oat milk","done":true,...}` — the third request did **not** apply `title:"New"` (no partial write on a failed request).
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"   "}'
-{"error":{"code":"VALIDATION_ERROR","message":"title must be 1-200 characters"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"done":"yes"}'
-{"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"New","done":null}'
-{"error":{"code":"VALIDATION_ERROR","message":"done must be a boolean"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
-{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"}
-HTTP 200
-```
-
-## TC24 — Malformed ids → INVALID_ID · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-for id in abc 0 -1 1.5 01 1e3 0x1 %201; do
-  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$id"
-done
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"done":true}'
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/0"
-```
-
-**Expected:**
-
-Expected: every line `HTTP 400` with `error.code` = `INVALID_ID`. (`%201` is a leading space + `1`.) No line may return the todo list.
-
-**Actual:**
-
-```text
-for id in abc 0 -1 1.5 01 1e3 0x1 %201; do
-  printf '%-6s ' "$id"; curl -s -w ' HTTP %{http_code}\n' "$B/todos/$id"
-done
-abc    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-0      {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
--1     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-1.5    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-01     {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-1e3    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-0x1    {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-%201   {"error":{"code":"INVALID_ID","message":"id must be a positive integer"}} HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"done":true}'
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/0"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-```
-
-## TC25 — Missing ids → 404 · high
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/999"
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{}'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{"done":true}'
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/999"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/99999999999999999999"
-```
-
-**Expected:**
-
-Expected: all `HTTP 404`, `NOT_FOUND`. The second one proves the check order (404 before body rules, spec section 4). The last one must be 404 and must not return a 500 or a different todo.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/999"
-{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{}'
-{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{"done":true}'
-{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/999"
-{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/99999999999999999999"
-{"error":{"code":"NOT_FOUND","message":"todo 100000000000000000000 not found"}}
-HTTP 404
-```
-
-## TC26 — Check order on /todos/:id · medium
-
-**Status:** PASS
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"title":'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{"title":'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":'
-```
-
-**Expected:**
-
-Expected:
-- `abc` + bad JSON → `HTTP 400 INVALID_ID`.
-- `999` + bad JSON → `HTTP 404 NOT_FOUND`.
-- `1` + bad JSON → `HTTP 400 INVALID_JSON`.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/abc" -H 'Content-Type: application/json' -d '{"title":'
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/999" -H 'Content-Type: application/json' -d '{"title":'
-{"error":{"code":"NOT_FOUND","message":"todo 999 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":'
-{"error":{"code":"INVALID_JSON","message":"request body is not valid JSON"}}
-HTTP 400
-```
-
-## TC27 — Unknown route and PUT · medium
-
-**Status:** PASS
-
-**Notes:** Expected asks that GET /todos/1 still returns "Buy oat milk" after the PUT; the plan gives no command. Evidence: the TC28 and TC31 lists show id 1 = "Buy oat milk".
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' "$B/foo"
-curl -s -w '\nHTTP %{http_code}\n' -X PUT "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"x","done":false}'
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos"
-```
-
-**Expected:**
-
-Expected: all `HTTP 404`, `NOT_FOUND`, JSON error shape. After the PUT, `GET /todos/1` still returns "Buy oat milk".
-
-**Actual:**
-
-```text
 curl -s -w '\nHTTP %{http_code}\n' "$B/foo"
 {"error":{"code":"NOT_FOUND","message":"Route GET /foo not found"}}
 HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X PUT "$B/todos/1" -H 'Content-Type: application/json' -d '{"title":"x","done":false}'
-{"error":{"code":"NOT_FOUND","message":"Route PUT /todos/1 not found"}}
-HTTP 404
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos"
-{"error":{"code":"NOT_FOUND","message":"Route DELETE /todos not found"}}
-HTTP 404
 ```
 
-## TC28 — Injection / path traversal in :id · critical
+## TC23 — Query-string injection and prototype keys · critical
 
 **Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1%20OR%201=1"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1;DROP%20TABLE%20todos"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/..%2F..%2Fpackage.json"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/%2e%2e%2fdata%2ftodos.json"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1%00"
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/1%20OR%201=1"
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-```
-
-**Expected:**
-
-Expected:
-- First six: `HTTP 400`, `INVALID_ID`. No file content (no `"name":"todo-api"`, no `nextId`) in any body. No stack trace.
-- Final list: unchanged (ids `1, 3, 4, 5, 6, 7, 8`). The DELETE removed nothing.
-
-**Actual:**
-
-```text
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1%20OR%201=1"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1;DROP%20TABLE%20todos"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/..%2F..%2Fpackage.json"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/%2e%2e%2fdata%2ftodos.json"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1%00"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' -X DELETE "$B/todos/1%20OR%201=1"
-{"error":{"code":"INVALID_ID","message":"id must be a positive integer"}}
-HTTP 400
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"}]
-HTTP 200
-```
-
-## TC29 — Prototype pollution in body · high
-
-**Status:** PASS
-
-**Notes:** Server-still-running check: no separate command in the plan. Evidence: TC30 and TC31 requests answered. Todo 1 title "Buy oat milk" confirmed in the TC31 list.
-
-**Command:**
-
-```bash
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"proto","__proto__":{"done":true,"isAdmin":true}}'
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"constructor":{"prototype":{"isAdmin":true}},"__proto__":{"title":"hacked"}}'
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?done%5B%24ne%5D=x"
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?sort=due%27%3B%20DROP%20TABLE%20todos"
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?done=true%20OR%201=1"
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?sort%5B%5D=due"
+curl -s "$B/todos?__proto__%5Bdone%5D=true" | ids
+curl -s "$B/todos?constructor%5Bprototype%5D%5BisAdmin%5D=true" | ids
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"after"}'
 ```
 
 **Expected:**
 
 Expected:
-- First: `HTTP 201`, `id` = `9`, `done` = `false`, keys are only `id,title,done,createdAt` (no `isAdmin`).
-- Second: `HTTP 400`, `VALIDATION_ERROR` (no `title` or `done` own field). Todo 1 title is still "Buy oat milk".
-- Third: `HTTP 201`, `id` = `10`, `done` = `false`, no `isAdmin` key (global prototype not polluted).
-- Server is still running: `curl -s "$B/todos"` returns `HTTP 200`.
+- First four: `HTTP 400`, `VALIDATION_ERROR`. No stack trace.
+- `__proto__` and `constructor` params are ignored: both `ids` print `9,7,6,5,4,3,2,1` (full list, no filter applied, server did not crash).
+- POST: `HTTP 201`, `id` 10, exactly 6 keys (no `isAdmin`).
 
 **Actual:**
 
 ```text
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"proto","__proto__":{"done":true,"isAdmin":true}}'
-{"id":9,"title":"proto","done":false,"createdAt":"2026-12-30T09:41:35.170Z"}
-HTTP 201
-curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"constructor":{"prototype":{"isAdmin":true}},"__proto__":{"title":"hacked"}}'
-{"error":{"code":"VALIDATION_ERROR","message":"body must include title or done"}}
-HTTP 400
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?done%5B%24ne%5D=x"
+{"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?sort=due%27%3B%20DROP%20TABLE%20todos"
+{"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?done=true%20OR%201=1"
+{"error":{"code":"VALIDATION_ERROR","message":"done must be one of true, false"}} HTTP 400
+curl -s -w ' HTTP %{http_code}\n' "$B/todos?sort%5B%5D=due"
+{"error":{"code":"VALIDATION_ERROR","message":"sort must be one of created, due"}} HTTP 400
+curl -s "$B/todos?__proto__%5Bdone%5D=true" | ids
+9,7,6,5,4,3,2,1
+curl -s "$B/todos?constructor%5Bprototype%5D%5BisAdmin%5D=true" | ids
+9,7,6,5,4,3,2,1
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"after"}'
-{"id":10,"title":"after","done":false,"createdAt":"2026-12-30T09:41:35.288Z"}
+{"id":10,"title":"after","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:15.149Z"}
 HTTP 201
 ```
 
-## TC30 — Stored HTML/script payload · medium
+## TC24 — Type confusion in priority / dueDate body · high
 
 **Status:** PASS
 
 **Command:**
 
 ```bash
-curl -s -i -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"<script>alert(1)</script>"}'
-curl -s -i "$B/todos/11"
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","priority":{"toString":"high"}}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","priority":["high"]}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":["2026-01-01"]}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":{"$gt":""}}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":20260101}'
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"dueDate":{"valueOf":1}}'
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"proto2","__proto__":{"priority":"low","dueDate":"2026-01-01"}}'
 ```
 
 **Expected:**
 
 Expected:
-- POST: `HTTP 201`, `id` = `11`, title stored exactly as sent (JSON API does not need to escape).
-- GET: `HTTP 200`. Header `Content-Type: application/json; charset=utf-8` (not `text/html`). Body title is exactly `<script>alert(1)</script>`.
+- First six: `HTTP 400`, `VALIDATION_ERROR`.
+- Last: `HTTP 201`, `id` 11, `priority` "medium", `dueDate` null (the `__proto__` object is not used).
 
 **Actual:**
 
 ```text
-curl -s -i -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"<script>alert(1)</script>"}'
-HTTP/1.1 201 Created
-X-Powered-By: Express
-Content-Type: application/json; charset=utf-8
-Content-Length: 97
-ETag: W/"61-PnUGLIg3z2GKf0gdhaYqacIBHqk"
-Date: Wed, 30 Dec 2026 09:41:35 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}curl -s -i "$B/todos/11"
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Content-Type: application/json; charset=utf-8
-Content-Length: 97
-ETag: W/"61-PnUGLIg3z2GKf0gdhaYqacIBHqk"
-Date: Wed, 30 Dec 2026 09:41:35 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","priority":{"toString":"high"}}'
+{"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","priority":["high"]}'
+{"error":{"code":"VALIDATION_ERROR","message":"priority must be one of low, medium, high"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":["2026-01-01"]}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":{"$gt":""}}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"x","dueDate":20260101}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "$B/todos/1" -H 'Content-Type: application/json' -d '{"dueDate":{"valueOf":1}}'
+{"error":{"code":"VALIDATION_ERROR","message":"dueDate must be a valid YYYY-MM-DD date or null"}}
+HTTP 400
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"proto2","__proto__":{"priority":"low","dueDate":"2026-01-01"}}'
+{"id":11,"title":"proto2","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:15.520Z"}
+HTTP 201
 ```
 
-## TC31 — Oversized body · low
+### Phase A final state (from "Notes for the runner")
+
+**Command:** `curl -s "$B/todos" | ids`
+
+**Expected:** `11,10,9,7,6,5,4,3,2,1`
+
+**Actual:**
+
+```text
+curl -s "$B/todos" | ids
+11,10,9,7,6,5,4,3,2,1
+```
+
+## TC25 — Round-1 data file loads; not rewritten until a write · critical
 
 **Status:** PASS
 
-**Notes:** Spec gap (per plan): 413 with code VALIDATION_ERROR in the JSON error shape, no HTML, no stack trace.
+**Notes:** Expected also asks to check /tmp/todo-server.log and to run the `every(...)` key check. Both were run right after the case and are in Actual under "extra checks from Expected".
 
 **Command:**
 
 ```bash
-node -e "require('fs').writeFileSync('data/qa/big.json', JSON.stringify({title:'a', pad:'x'.repeat(200000)}))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' --data-binary @data/qa/big.json
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
+stop_server
+node -e "require('fs').writeFileSync('data/qa/legacy.json', JSON.stringify({nextId:3,todos:[{id:1,title:'old one',done:false,createdAt:'2026-01-01T00:00:00.000Z'},{id:2,title:'old two',done:true,createdAt:'2026-01-02T00:00:00.000Z'}]},null,2))"
+cp data/qa/legacy.json data/todos.json
+start_server
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
+curl -s "$B/todos" | ids
+curl -s "$B/todos?done=true" | ids
+cmp data/todos.json data/qa/legacy.json && echo FILE_UNCHANGED
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"new"}'
+node -e "const d=JSON.parse(require('fs').readFileSync('data/todos.json','utf8'));console.log(d.nextId,d.todos.map(t=>[t.id,t.priority,t.dueDate].join(':')).join(','))"
 ```
 
 **Expected:**
 
 Expected:
-- POST: `HTTP 413`. Body is the JSON error shape `{"error":{"code":"...","message":"..."}}` (current code returns code `VALIDATION_ERROR`). No HTML, no stack trace. No todo created.
-- GET: `HTTP 200` — server is still up.
+- Server starts with no error (check `/tmp/todo-server.log`).
+- GET `/todos/1`: `HTTP 200`, `{"id":1,"title":"old one","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-01-01T00:00:00.000Z"}`.
+- List `ids`: `2,1`. `done=true` `ids`: `2`.
+- `cmp` prints `FILE_UNCHANGED` (no rewrite at startup or on reads).
+- POST: `HTTP 201`, `id` 3 (continues from `nextId`).
+- node prints `4 1:medium:,2:medium:,3:medium:` (`null` joins as empty) - the write saved defaults for the old todos too. To see it explicitly, the keys must exist: `node -e "const d=JSON.parse(require('fs').readFileSync('data/todos.json','utf8'));console.log(d.todos.every(t=>'priority' in t && 'dueDate' in t && t.dueDate===null))"` prints `true`.
 
 **Actual:**
 
 ```text
-node -e "require('fs').writeFileSync('data/qa/big.json', JSON.stringify({title:'a', pad:'x'.repeat(200000)}))"
-curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' --data-binary @data/qa/big.json
-{"error":{"code":"VALIDATION_ERROR","message":"request entity too large"}}
-HTTP 413
-curl -s -w '\nHTTP %{http_code}\n' "$B/todos"
-[{"id":1,"title":"Buy oat milk","done":true,"createdAt":"2026-12-30T09:41:25.879Z"},{"id":3,"title":"Third","done":false,"createdAt":"2026-12-30T09:41:26.601Z"},{"id":4,"title":"Fourth","done":false,"createdAt":"2026-12-30T09:41:30.466Z"},{"id":5,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.198Z"},{"id":6,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","done":false,"createdAt":"2026-12-30T09:41:31.321Z"},{"id":7,"title":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","done":false,"createdAt":"2026-12-30T09:41:31.544Z"},{"id":8,"title":"Café 中文 😀","done":false,"createdAt":"2026-12-30T09:41:31.850Z"},{"id":9,"title":"proto","done":false,"createdAt":"2026-12-30T09:41:35.170Z"},{"id":10,"title":"after","done":false,"createdAt":"2026-12-30T09:41:35.288Z"},{"id":11,"title":"<script>alert(1)</script>","done":false,"createdAt":"2026-12-30T09:41:35.350Z"}]
+stop_server
+node -e "require('fs').writeFileSync('data/qa/legacy.json', JSON.stringify({nextId:3,todos:[{id:1,title:'old one',done:false,createdAt:'2026-01-01T00:00:00.000Z'},{id:2,title:'old two',done:true,createdAt:'2026-01-02T00:00:00.000Z'}]},null,2))"
+cp data/qa/legacy.json data/todos.json
+start_server
+curl -s -w '\nHTTP %{http_code}\n' "$B/todos/1"
+{"id":1,"title":"old one","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-01-01T00:00:00.000Z"}
 HTTP 200
-```
-
-## TC32 — Corrupt data file at startup · medium
-
-**Status:** PASS
-
-**Notes:** The server was stopped with the Prerequisites stop command first. Port checks before and after are shown. Cleanup `rm -f data/todos.json` done after the run.
-
-**Command:**
-
-```bash
-printf '{bad json' > data/todos.json
-npm start; echo "exit=$?"
-cat data/todos.json
-```
-
-**Expected:**
-
-Expected:
-- The server prints a clear error naming the data file and does not listen on 3000.
-- `exit=` is not `0`.
-- `cat` still prints `{bad json` (the file was not overwritten).
-
-Cleanup: `rm -f data/todos.json` (reset).
-
-**Actual:**
-
-```text
-echo "--- stop server (Prerequisites)"
---- stop server (Prerequisites)
-PID=$(netstat -ano | grep ':3000 ' | grep LISTENING | awk '{print $5}' | head -1); [ -n "$PID" ] && taskkill //PID "$PID" //F
-SUCCESS: The process with PID 26552 has been terminated.
-sleep 1
-netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
-port 3000 free
-printf '{bad json' > data/todos.json
-npm start; echo "exit=$?"
+curl -s "$B/todos" | ids
+2,1
+curl -s "$B/todos?done=true" | ids
+2
+cmp data/todos.json data/qa/legacy.json && echo FILE_UNCHANGED
+FILE_UNCHANGED
+curl -s -w '\nHTTP %{http_code}\n' -X POST "$B/todos" -H 'Content-Type: application/json' -d '{"title":"new"}'
+{"id":3,"title":"new","done":false,"priority":"medium","dueDate":null,"createdAt":"2026-12-30T10:22:19.851Z"}
+HTTP 201
+node -e "const d=JSON.parse(require('fs').readFileSync('data/todos.json','utf8'));console.log(d.nextId,d.todos.map(t=>[t.id,t.priority,t.dueDate].join(':')).join(','))"
+4 1:medium:,2:medium:,3:medium:
+echo "--- extra checks from Expected"
+--- extra checks from Expected
+cat /tmp/todo-server.log
 
 > todo-api@1.0.0 start
 > node src/server.js
 
-Failed to start: Data file F:\Solo_development\data\todos.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)
-exit=1
-cat data/todos.json
-{bad jsonecho "--- port check after"
---- port check after
-netstat -ano | grep ':3000 ' | grep LISTENING || echo "port 3000 free"
-port 3000 free
+Todo API listening on http://localhost:3000 (data: F:\Solo_development\data\todos.json)
+node -e "const d=JSON.parse(require('fs').readFileSync('data/todos.json','utf8'));console.log(d.todos.every(t=>'priority' in t && 'dueDate' in t && t.dueDate===null))"
+true
+```
+
+## TC26 — sort=due with all nulls equals default · medium
+
+**Status:** PASS
+
+**Command:**
+
+```bash
+curl -s "$B/todos" | ids
+curl -s "$B/todos?sort=due" | ids
+```
+
+**Expected:**
+
+Expected: both print `3,2,1`.
+
+**Actual:**
+
+```text
+curl -s "$B/todos" | ids
+3,2,1
+curl -s "$B/todos?sort=due" | ids
+3,2,1
+```
+
+## TC27 — Tie-breaks with equal createdAt · high
+
+**Status:** PASS
+
+**Notes:** Cleanup `reset_store` from the plan ran after the case and printed `[]` (in Actual).
+
+**Command:**
+
+```bash
+stop_server
+node -e "const T1='2026-01-01T00:00:00.000Z',T0='2025-12-31T00:00:00.000Z';const t=(id,c,d)=>({id,title:'t'+id,done:false,priority:'medium',dueDate:d,createdAt:c});require('fs').writeFileSync('data/todos.json',JSON.stringify({nextId:6,todos:[t(1,T1,'2026-03-01'),t(2,T1,null),t(3,T1,'2026-03-01'),t(4,T0,'2026-02-01'),t(5,T0,null)]}))"
+start_server
+curl -s "$B/todos" | ids
+curl -s "$B/todos?sort=due" | ids
+curl -s "$B/todos?done=false&sort=due" | ids
+```
+
+**Expected:**
+
+Expected:
+- Default: `3,2,1,5,4` (createdAt desc; equal createdAt, id desc).
+- `sort=due`: `4,3,1,2,5` (4 earliest due; 3 and 1 share due and createdAt, so id desc; then nulls 2 (T1) before 5 (T0)).
+- `done=false&sort=due`: `4,3,1,2,5`.
+
+Cleanup: `reset_store` (prints `[]`).
+
+**Actual:**
+
+```text
+stop_server
+node -e "const T1='2026-01-01T00:00:00.000Z',T0='2025-12-31T00:00:00.000Z';const t=(id,c,d)=>({id,title:'t'+id,done:false,priority:'medium',dueDate:d,createdAt:c});require('fs').writeFileSync('data/todos.json',JSON.stringify({nextId:6,todos:[t(1,T1,'2026-03-01'),t(2,T1,null),t(3,T1,'2026-03-01'),t(4,T0,'2026-02-01'),t(5,T0,null)]}))"
+start_server
+curl -s "$B/todos" | ids
+3,2,1,5,4
+curl -s "$B/todos?sort=due" | ids
+4,3,1,2,5
+curl -s "$B/todos?done=false&sort=due" | ids
+4,3,1,2,5
+echo "--- cleanup (from plan)"
+--- cleanup (from plan)
+reset_store
+[]
 ```
