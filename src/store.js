@@ -58,6 +58,9 @@ function createStore(file) {
       const matching = done === undefined ? data.todos : data.todos.filter((todo) => todo.done === done);
       return sortTodos(matching, sort);
     },
+    allTodos() {
+      return [...data.todos];
+    },
     findTodo(id) {
       return data.todos.find((todo) => todo.id === id);
     },

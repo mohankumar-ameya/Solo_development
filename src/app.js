@@ -4,6 +4,7 @@ const express = require('express');
 const { createStore } = require('./store');
 const { createTodosRouter } = require('./todos-router');
 const { requireApiKey } = require('./auth');
+const { handleHealth } = require('./health');
 const { HttpError, sendError } = require('./errors');
 
 function handleNotFound(req, res) {
@@ -29,6 +30,7 @@ function createApp({ file, apiKey }) {
   const store = createStore(file);
   const app = express();
 
+  app.get('/health', handleHealth);
   app.use(requireApiKey(apiKey));
   app.use('/todos', createTodosRouter(store));
   app.use(handleNotFound);
