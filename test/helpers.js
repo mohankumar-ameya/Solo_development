@@ -9,8 +9,15 @@ export function makeTempFile() {
   return path.join(dir, 'todos.json');
 }
 
+export const TEST_API_KEY = 'test-key-123';
+
+export function makeApp(file = makeTempFile()) {
+  return createApp({ file, apiKey: TEST_API_KEY });
+}
+
 export function makeClient(file = makeTempFile()) {
-  return { api: request(createApp({ file })), file };
+  const app = makeApp(file);
+  return { api: request.agent(app).set('X-API-Key', TEST_API_KEY), anon: request(app), file };
 }
 
 export function makeClientWithData(data) {

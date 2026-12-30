@@ -3,6 +3,7 @@
 const express = require('express');
 const { createStore } = require('./store');
 const { createTodosRouter } = require('./todos-router');
+const { requireApiKey } = require('./auth');
 const { HttpError, sendError } = require('./errors');
 
 function handleNotFound(req, res) {
@@ -24,10 +25,11 @@ function handleError(err, req, res, next) {
   return sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
 }
 
-function createApp({ file }) {
+function createApp({ file, apiKey }) {
   const store = createStore(file);
   const app = express();
 
+  app.use(requireApiKey(apiKey));
   app.use('/todos', createTodosRouter(store));
   app.use(handleNotFound);
   app.use(handleError);
