@@ -30,6 +30,11 @@ function createStore(file) {
   ensureDataFile(file);
   let data = readDataFile(file);
 
+  function save(nextData) {
+    writeDataFile(file, nextData);
+    data = nextData;
+  }
+
   return {
     listTodos() {
       return [...data.todos].sort((a, b) => a.id - b.id);
@@ -37,12 +42,10 @@ function createStore(file) {
     findTodo(id) {
       return data.todos.find((todo) => todo.id === id);
     },
-    save(nextData) {
-      writeDataFile(file, nextData);
-      data = nextData;
-    },
-    snapshot() {
-      return data;
+    createTodo({ title, done }) {
+      const todo = { id: data.nextId, title, done, createdAt: new Date().toISOString() };
+      save({ nextId: data.nextId + 1, todos: [...data.todos, todo] });
+      return todo;
     },
   };
 }
