@@ -41,6 +41,10 @@ function createTodosRouter(store) {
     res.json(countTodos(store.allTodos()));
   });
 
+  router.delete('/completed', (req, res) => {
+    res.json({ deleted: store.deleteCompleted() });
+  });
+
   router.get('/:id', parseIdParam, (req, res) => {
     res.json(findTodoOr404(store, req.todoId));
   });

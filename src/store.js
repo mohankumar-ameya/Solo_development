@@ -81,6 +81,12 @@ function createStore(file) {
       if (updated) save({ ...data, todos });
       return updated;
     },
+    deleteCompleted() {
+      const todos = data.todos.filter((todo) => !todo.done);
+      const deleted = data.todos.length - todos.length;
+      if (deleted > 0) save({ ...data, todos });
+      return deleted;
+    },
     deleteTodo(id) {
       const todos = data.todos.filter((todo) => todo.id !== id);
       if (todos.length === data.todos.length) return false;
