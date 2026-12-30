@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { HttpError } = require('./errors');
-const { validateId, validateCreate, validatePatch } = require('./validate');
+const { validateId, validateCreate, validatePatch, validateListQuery } = require('./validate');
 
 const parseJson = express.json({ strict: false });
 
@@ -28,7 +28,7 @@ function createTodosRouter(store) {
   const router = express.Router();
 
   router.get('/', (req, res) => {
-    res.json(store.listTodos());
+    res.json(store.listTodos(validateListQuery(req.query)));
   });
 
   router.post('/', parseJson, (req, res) => {
@@ -43,6 +43,11 @@ function createTodosRouter(store) {
   router.patch('/:id', parseIdParam, requireTodo(store), parseJson, (req, res) => {
     const changes = validatePatch(req.body);
     res.json(store.updateTodo(req.todoId, changes));
+  });
+
+  router.patch('/:id/toggle', parseIdParam, requireTodo(store), (req, res) => {
+    const todo = store.findTodo(req.todoId);
+    res.json(store.updateTodo(req.todoId, { done: !todo.done }));
   });
 
   router.delete('/:id', parseIdParam, requireTodo(store), (req, res) => {

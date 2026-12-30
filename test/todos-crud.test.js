@@ -25,11 +25,11 @@ describe('CRUD', () => {
     expect(new Date(res.body.createdAt).toISOString()).toBe(res.body.createdAt);
   });
 
-  it('AC3: lists todos by id ascending and gets one by id', async () => {
+  it('AC3: lists todos newest first and gets one by id', async () => {
     await api.post('/todos').send({ title: 'A' });
     await api.post('/todos').send({ title: 'B' });
     const list = await api.get('/todos');
-    expect(list.body.map((t) => t.id)).toEqual([1, 2]);
+    expect(list.body.map((t) => t.id)).toEqual([2, 1]);
     const one = await api.get('/todos/2');
     expect(one.status).toBe(200);
     expect(one.body.title).toBe('B');
@@ -76,9 +76,9 @@ describe('CRUD', () => {
   });
 
   it('edge 9: client id and createdAt are ignored on POST and PATCH', async () => {
-    const created = await api.post('/todos').send({ title: 'A', id: 50, createdAt: 'x', priority: 1 });
+    const created = await api.post('/todos').send({ title: 'A', id: 50, createdAt: 'x', tags: ['x'] });
     expect(created.body.id).toBe(1);
-    expect(created.body).not.toHaveProperty('priority');
+    expect(created.body).not.toHaveProperty('tags');
     expect(created.body.createdAt).not.toBe('x');
     const patched = await api.patch('/todos/1').send({ title: 'B', id: 7, createdAt: 'y' });
     expect(patched.body).toEqual({ ...created.body, title: 'B' });

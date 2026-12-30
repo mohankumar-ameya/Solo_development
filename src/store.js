@@ -2,6 +2,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { DEFAULT_PRIORITY } = require('./validate');
+const { sortTodos } = require('./sort');
 
 const EMPTY_DATA = { nextId: 1, todos: [] };
 
@@ -26,9 +28,25 @@ function ensureDataFile(file) {
   writeDataFile(file, EMPTY_DATA);
 }
 
+function normalizeTodo(todo) {
+  return {
+    id: todo.id,
+    title: todo.title,
+    done: todo.done,
+    priority: todo.priority ?? DEFAULT_PRIORITY,
+    dueDate: todo.dueDate ?? null,
+    createdAt: todo.createdAt,
+  };
+}
+
+function loadData(file) {
+  const raw = readDataFile(file);
+  return { ...raw, todos: raw.todos.map(normalizeTodo) };
+}
+
 function createStore(file) {
   ensureDataFile(file);
-  let data = readDataFile(file);
+  let data = loadData(file);
 
   function save(nextData) {
     writeDataFile(file, nextData);
@@ -36,14 +54,17 @@ function createStore(file) {
   }
 
   return {
-    listTodos() {
-      return [...data.todos].sort((a, b) => a.id - b.id);
+    listTodos({ done, sort }) {
+      const matching = done === undefined ? data.todos : data.todos.filter((todo) => todo.done === done);
+      return sortTodos(matching, sort);
     },
     findTodo(id) {
       return data.todos.find((todo) => todo.id === id);
     },
-    createTodo({ title, done }) {
-      const todo = { id: data.nextId, title, done, createdAt: new Date().toISOString() };
+    createTodo({ title, done, priority, dueDate }) {
+      const todo = normalizeTodo({
+        id: data.nextId, title, done, priority, dueDate, createdAt: new Date().toISOString(),
+      });
       save({ nextId: data.nextId + 1, todos: [...data.todos, todo] });
       return todo;
     },

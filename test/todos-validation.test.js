@@ -67,7 +67,7 @@ describe('validation', () => {
   it('edge 8: empty or unknown-only PATCH is 400', async () => {
     await post({ title: 'A' });
     expectError(await api.patch('/todos/1').send({}), 400, 'VALIDATION_ERROR');
-    expectError(await api.patch('/todos/1').send({ priority: 1 }), 400, 'VALIDATION_ERROR');
+    expectError(await api.patch('/todos/1').send({ tags: ['x'] }), 400, 'VALIDATION_ERROR');
   });
 
   it('PATCH validates title and done like POST and leaves the todo unchanged', async () => {
