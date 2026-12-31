@@ -31,7 +31,7 @@ Storage is a JSON file on disk. No database. Starts with `npm start` on port 300
 | Field | Type | Rules |
 |---|---|---|
 | `id` | string (UUID v4) | Server-generated with `crypto.randomUUID()`. Read-only. |
-| `title` | string | Required on create. Trimmed. Length 1–200 after trimming. |
+| `title` | string | Required on create. Trimmed. Length 1–200 after trimming, counted in Unicode code points (`[...title].length`), so one emoji = 1 character. |
 | `done` | boolean | Optional on create, default `false`. Must be a real JSON boolean (not `"true"`, not `1`). |
 | `createdAt` | string (ISO 8601 UTC) | Server-set at creation with `new Date().toISOString()`. Read-only. |
 
@@ -67,6 +67,7 @@ Every error response uses one shape:
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Field rules broken (section 6). `details` lists every broken field. |
 | 400 | `INVALID_JSON` | Body is not valid JSON. |
+| 413 | `PAYLOAD_TOO_LARGE` | Body is over 100 KB (Express `express.json()` default limit; error type `entity.too.large`). |
 | 404 | `NOT_FOUND` | Unknown id, or unknown route. |
 | 500 | `INTERNAL_ERROR` | Unexpected failure (e.g. file write error). Message is generic; no stack trace in the body. |
 
@@ -88,6 +89,7 @@ Update (`PATCH`):
 
 General:
 - Malformed JSON → `400 INVALID_JSON` (handle the `express.json()` parse error).
+- Body over 100 KB → `413 PAYLOAD_TOO_LARGE`. Server stays up.
 - Id that is not a valid UUID → `404` (not 400; the resource simply does not exist).
 - Writes go through one in-process queue so two requests at the same time cannot corrupt the file. Write to a temp file, then rename over `todos.json` (atomic replace).
 - Corrupt `todos.json` at startup → log an error and exit with a non-zero code. Do not silently overwrite user data.
