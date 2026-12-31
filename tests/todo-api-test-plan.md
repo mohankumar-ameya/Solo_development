@@ -1,6 +1,6 @@
 # Test Plan: Todo List REST API
 
-Spec: `docs/spec-todo-api.md` (commit `815deb4`) · Branch: `todo-api-fresh` · Code tested: `494d925`
+Spec: `docs/spec-todo-api.md` (commit `03d87b6`) · Branch: `todo-api-fresh` · Code tested: `494d925`
 Author: QA Engineer_bot · Executor: Test Execution Engineer_bot (Git Bash on Windows)
 
 ## 1. Install, start, base URL
@@ -28,6 +28,7 @@ node -e 'require("fs").writeFileSync("data/t201.json", JSON.stringify({title:"a"
 node -e 'require("fs").writeFileSync("data/t200pad.json", JSON.stringify({title:"  "+"a".repeat(200)+"  "}))'
 node -e 'require("fs").writeFileSync("data/tbig.json", JSON.stringify({title:"a".repeat(200000)}))'
 node -e 'require("fs").writeFileSync("data/t200emoji.json", JSON.stringify({title:"\u{1F680}".repeat(200)}))'
+node -e 'require("fs").writeFileSync("data/t201emoji.json", JSON.stringify({title:"\u{1F680}".repeat(201)}))'
 ```
 
 Save a todo id for later cases (run after the server is up, see TC-01):
@@ -128,16 +129,19 @@ Start each section with the server running on a clean store unless the case says
 | TC-47 | P1 | Path traversal in id | `curl -s -i --path-as-is "$B/todos/..%2F..%2Fpackage.json"` | `404`. `E(NOT_FOUND)`. Body does not contain `"dependencies"`. |
 | TC-48 | P1 | Prototype pollution key | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"x","__proto__":{"done":true}}'`; then `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"y"}'` | First: `400`, `E(VALIDATION_ERROR, __proto__)`. Second: `201`, `"done":false`. |
 | TC-49 | P1 | Body sent as text/plain | `curl -s -i -X POST $B/todos -H 'Content-Type: text/plain' -d '{"title":"x"}'` | `400`. `E(VALIDATION_ERROR)`. No todo created. |
-| TC-50 | P1 | Very large body (200 KB, over the Express 100 KB limit) | `curl -s -i -X POST $B/todos -H "$J" -d @data/tbig.json`; then `curl -s -i $B/todos` | First: `413` (or `400`) with JSON error shape. **Not `500 INTERNAL_ERROR`.** Second: `200` (server still up). |
-| TC-51 | P2 | 200 emoji title (200 characters, 400 UTF-16 units) | `curl -s -i -X POST $B/todos -H "$J" -d @data/t200emoji.json` | `201` (spec says max 200 *characters*). If `400`, mark FAIL and add the note "spec question: characters vs UTF-16 units" for Architect. |
+| TC-50 | P1 | Very large body (200 KB, over the 100 KB limit) | `curl -s -i -X POST $B/todos -H "$J" -d @data/tbig.json`; then `curl -s -i $B/todos` | First: `413`. `E(PAYLOAD_TOO_LARGE)`. Second: `200` (server still up). |
+| TC-51 | P1 | 200 emoji title (200 code points, 400 UTF-16 units) | `curl -s -i -X POST $B/todos -H "$J" -d @data/t200emoji.json` | `201`. `title` is 200 × 🚀 (length counted in code points). |
+| TC-52 | P1 | 201 emoji title | `curl -s -i -X POST $B/todos -H "$J" -d @data/t201emoji.json` | `400`. `E(VALIDATION_ERROR, title)`. |
 
 ## 5. Summary
 
-51 cases · **P0 (critical): 18** · P1: 29 · P2: 4
+52 cases · **P0 (critical): 18** · P1: 31 · P2: 3
+
+Changelog: `653622d` first version. v2: TC-50 now expects exactly `413 PAYLOAD_TOO_LARGE`; TC-51 is P1 and expects `201` (code points); TC-52 added (201 emoji → `400`). Spec `03d87b6`.
 
 ## 6. Cleanup
 
-Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json`
+Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json data/t201emoji.json`
 
 ## 7. Report
 
