@@ -15,7 +15,7 @@ Storage is a JSON file on disk. No database. Starts with `npm start` on port 300
 - [ ] Unknown or malformed id returns `404`.
 - [ ] Todos survive a server restart (persisted in the JSON file).
 - [ ] If the data file does not exist, the server creates it on first write and treats it as an empty list on read.
-- [ ] `npm test` runs the automated test suite (tests written by QA).
+- [ ] Every case in the QA test plan (`tests/`) passes when run by TestRunner.
 
 ## 3. Data model
 
@@ -35,7 +35,7 @@ Storage is a JSON file on disk. No database. Starts with `npm start` on port 300
 | `done` | boolean | Optional on create, default `false`. Must be a real JSON boolean (not `"true"`, not `1`). |
 | `createdAt` | string (ISO 8601 UTC) | Server-set at creation with `new Date().toISOString()`. Read-only. |
 
-Storage file: `data/todos.json` (path overridable with env `DATA_FILE`, so tests can use a temp file).
+Storage file: `data/todos.json` (path overridable with env `DATA_FILE`, so a test run can use a clean file).
 File content is a JSON array of todo objects. `data/` is git-ignored.
 
 ## 4. API
@@ -102,10 +102,10 @@ src/store.js          load/save JSON file, write queue
 src/validate.js       title/done/unknown-field checks
 src/todos-router.js   the five routes
 src/errors.js         error classes + error-handling middleware
-test/                 owned by QA
+tests/                owned by QA: written test plan (curl command + expected result per case)
 ```
 
-`app.js` exports the app without calling `listen`, so tests can use supertest.
+`app.js` exports the app without calling `listen`, so it stays easy to test later.
 
 ## 8. Technology choices
 
@@ -116,11 +116,11 @@ test/                 owned by QA
 | JSON file via `fs/promises` | User request; no extra dependency. |
 | Hand-written validation | Two fields only; a schema library adds weight for little gain. |
 | UUID v4 ids | No counter to persist; ids are not guessable. |
-| Jest + supertest (for QA) | Standard, in-process HTTP tests without opening a port. |
+| Written curl test plan (QA) | Matches the team flow: QA writes cases, TestRunner runs them against `npm start`. |
 
 ## 9. Out of scope
 
-Authentication, pagination, filtering, sorting options, search, `PUT`, due dates, priorities, multiple users, Docker, deployment, a UI.
+Automated test suite (Jest etc.) — separate task only if the user asks. Authentication, pagination, filtering, sorting options, search, `PUT`, due dates, priorities, multiple users, Docker, deployment, a UI.
 
 ## 10. Tasks
 
