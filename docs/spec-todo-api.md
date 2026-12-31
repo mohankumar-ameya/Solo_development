@@ -4,6 +4,8 @@ Branch: `todo-api-fresh` · Repo: https://github.com/mohankumar-ameya/Solo_devel
 
 ## 1. What the user wants
 
+Round 2 additions (filter, priority, due date, sort, toggle) are in [spec-todo-round-2.md](spec-todo-round-2.md).
+
 A simple REST API to manage a todo list: create, list, get one, update and delete todos.
 Storage is a JSON file on disk. No database. Starts with `npm start` on port 3000.
 
@@ -45,7 +47,7 @@ All request and response bodies are JSON (`Content-Type: application/json`).
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
 | POST | `/todos` | `{ "title": string, "done"?: boolean }` | `201` + created todo | `400` |
-| GET | `/todos` | — | `200` + array of todos, oldest first (by `createdAt`) | — |
+| GET | `/todos` | — | `200` + array of todos (order and filters: see [spec-todo-round-2.md](spec-todo-round-2.md)) | — |
 | GET | `/todos/:id` | — | `200` + todo | `404` |
 | PATCH | `/todos/:id` | `{ "title"?: string, "done"?: boolean }` (at least one) | `200` + updated todo | `400`, `404` |
 | DELETE | `/todos/:id` | — | `204`, empty body | `404` |
@@ -122,7 +124,7 @@ tests/                owned by QA: written test plan (curl command + expected re
 
 ## 9. Out of scope
 
-Automated test suite (Jest etc.) — separate task only if the user asks. Authentication, pagination, filtering, sorting options, search, `PUT`, due dates, priorities, multiple users, Docker, deployment, a UI.
+Automated test suite (Jest etc.) — separate task only if the user asks. Authentication, pagination, search, `PUT`, multiple users, Docker, deployment, a UI.
 
 ## 10. Tasks
 
