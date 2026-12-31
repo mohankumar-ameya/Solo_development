@@ -269,7 +269,7 @@ Restart on a clean store before 6.1: Stop. `rm -f data/qa-todos.json data/server
 | TC-121 | P1 | No key on new endpoints | `command curl -s -i $B/todos/stats`; `command curl -s -i -X DELETE $B/todos/completed` | Both `401`. |
 | TC-122 | P0 | Missing API_KEY at startup | Stop. `env -u API_KEY DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"`; then `command curl -s -o /dev/null -w '%{http_code}\n' $B/todos` | Logs `API_KEY is required`. `exit=` is not `0`. curl prints `000` (nothing listening). |
 | TC-123 | P1 | Empty API_KEY at startup | `API_KEY= DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"` | Logs `API_KEY is required`. `exit=` is not `0`. |
-| TC-124 | P1 | Key never logged | Start (normal command). Run TC-104 and TC-105 again. `grep -c -e 'qa-secret-key-123' -e 'wrong-key-xyz' data/server.log` | Prints `0`. |
+| TC-124 | P1 | Key never logged (runtime + source check) | Start (normal command). Run TC-104 and TC-105 again. `grep -c -e 'qa-secret-key-123' -e 'wrong-key-xyz' data/server.log`; then `grep -nE 'console\.' src/*.js` | First prints `0`. Second: no listed line logs `process.env.API_KEY`, `req.headers`, `req.get(` or `X-API-Key` (the app has no request log, so the source check is the real check). |
 
 ### 6.2 GET /todos/stats
 
@@ -311,7 +311,7 @@ curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s5"}'
 
 137 cases · **P0 (critical): 41** · P1: 80 · P2: 16
 
-Changelog: `653622d` v1. `0e26637` v2: TC-50 expects `413 PAYLOAD_TOO_LARGE`; TC-51/52 count code points. `4178bc0` v3: TC-20 body from a UTF-8 file. v4 (round 2, code `7077e72`): base cases updated for 6 keys and newest-first order (TC-01, TC-22, TC-23, TC-28, TC-40); fixtures now ASCII-only commands; TC-53–TC-103 added for priority, due date, filter/sort, toggle, old data. `0b38e83` = v4. v5 (round 3, branch `feature/auth`): start needs `API_KEY`; a `curl` shell function sends the key on all earlier cases; TC-104–TC-137 added for auth, stats, delete completed.
+Changelog: `653622d` v1. `0e26637` v2: TC-50 expects `413 PAYLOAD_TOO_LARGE`; TC-51/52 count code points. `4178bc0` v3: TC-20 body from a UTF-8 file. v4 (round 2, code `7077e72`): base cases updated for 6 keys and newest-first order (TC-01, TC-22, TC-23, TC-28, TC-40); fixtures now ASCII-only commands; TC-53–TC-103 added for priority, due date, filter/sort, toggle, old data. `0b38e83` = v4. v5 (round 3, branch `feature/auth`): start needs `API_KEY`; a `curl` shell function sends the key on all earlier cases; TC-104–TC-137 added for auth, stats, delete completed. `08dbf52` = v5. v5.1: TC-124 adds a source check (the app has no request log).
 
 ## 8. Cleanup
 
