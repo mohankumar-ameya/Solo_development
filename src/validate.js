@@ -2,8 +2,11 @@
 
 const { validationError } = require('./errors');
 
-const ALLOWED_FIELDS = ['title', 'done'];
+const ALLOWED_FIELDS = ['title', 'done', 'priority', 'dueDate'];
 const TITLE_MAX = 200;
+const PRIORITIES = ['low', 'medium', 'high'];
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const SORTS = ['created', 'due'];
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -12,6 +15,13 @@ function isPlainObject(value) {
 // Counts code points, so an emoji counts as one character, not two.
 function characterCount(text) {
   return [...text].length;
+}
+
+// True for a real calendar day in YYYY-MM-DD form (rejects 2027-02-30).
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function checkTitle(title, errors) {
@@ -32,6 +42,18 @@ function checkDone(done, errors) {
   }
 }
 
+function checkPriority(priority, errors) {
+  if (!PRIORITIES.includes(priority)) {
+    errors.push({ field: 'priority', message: `priority must be one of ${PRIORITIES.join(', ')}` });
+  }
+}
+
+function checkDueDate(dueDate, errors) {
+  if (dueDate !== null && !isCalendarDate(dueDate)) {
+    errors.push({ field: 'dueDate', message: 'dueDate must be a real date in YYYY-MM-DD format, or null' });
+  }
+}
+
 function checkUnknownFields(body, errors) {
   for (const field of Object.keys(body)) {
     if (!ALLOWED_FIELDS.includes(field)) {
@@ -46,36 +68,67 @@ function requireObject(body) {
   }
 }
 
-// Returns { title, done } ready to store, or throws a VALIDATION_ERROR.
+// Checks every field present in the body except title.
+function checkOptionalFields(body, errors) {
+  if (Object.hasOwn(body, 'done')) checkDone(body.done, errors);
+  if (Object.hasOwn(body, 'priority')) checkPriority(body.priority, errors);
+  if (Object.hasOwn(body, 'dueDate')) checkDueDate(body.dueDate, errors);
+}
+
+// Returns the new todo's fields ready to store, or throws a VALIDATION_ERROR.
 function validateCreate(body) {
   requireObject(body);
   const errors = [];
   checkTitle(body.title, errors);
-  if (body.done !== undefined) checkDone(body.done, errors);
+  checkOptionalFields(body, errors);
   checkUnknownFields(body, errors);
   if (errors.length) throw validationError(errors);
 
-  return { title: body.title.trim(), done: body.done ?? false };
+  return {
+    title: body.title.trim(),
+    done: body.done ?? false,
+    priority: body.priority ?? 'medium',
+    dueDate: body.dueDate ?? null,
+  };
 }
 
 // Returns only the fields to change, or throws a VALIDATION_ERROR.
 function validateUpdate(body) {
   requireObject(body);
   const errors = [];
-  const hasTitle = Object.hasOwn(body, 'title');
-  const hasDone = Object.hasOwn(body, 'done');
-  if (hasTitle) checkTitle(body.title, errors);
-  if (hasDone) checkDone(body.done, errors);
+  const sent = ALLOWED_FIELDS.filter((field) => Object.hasOwn(body, field));
+  if (sent.includes('title')) checkTitle(body.title, errors);
+  checkOptionalFields(body, errors);
   checkUnknownFields(body, errors);
-  if (!hasTitle && !hasDone && errors.length === 0) {
-    errors.push({ field: 'body', message: 'at least one of title, done is required' });
+  if (sent.length === 0 && errors.length === 0) {
+    errors.push({ field: 'body', message: `at least one of ${ALLOWED_FIELDS.join(', ')} is required` });
   }
   if (errors.length) throw validationError(errors);
 
   const changes = {};
-  if (hasTitle) changes.title = body.title.trim();
-  if (hasDone) changes.done = body.done;
+  for (const field of sent) changes[field] = body[field];
+  if (sent.includes('title')) changes.title = body.title.trim();
   return changes;
 }
 
-module.exports = { validateCreate, validateUpdate };
+// Returns { done, sort } for GET /todos; done is undefined when not filtering.
+function validateListQuery(query) {
+  const errors = [];
+  let done;
+  if (query.done !== undefined) {
+    if (query.done === 'true' || query.done === 'false') {
+      done = query.done === 'true';
+    } else {
+      errors.push({ field: 'done', message: 'done must be true or false' });
+    }
+  }
+  const sort = query.sort ?? 'created';
+  if (!SORTS.includes(sort)) {
+    errors.push({ field: 'sort', message: `sort must be one of ${SORTS.join(', ')}` });
+  }
+  if (errors.length) throw validationError(errors);
+
+  return { done, sort };
+}
+
+module.exports = { validateCreate, validateUpdate, validateListQuery };
