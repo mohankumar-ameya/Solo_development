@@ -1,15 +1,15 @@
-# Test Plan: Todo List REST API (base + round 2)
+# Test Plan: Todo List REST API (base + round 2 + round 3 auth)
 
-Specs: `docs/spec-todo-api.md` + `docs/spec-todo-round-2.md` (commit `b285aa9`) · Branch: `todo-api-fresh` · Code tested: `7077e72`
+Specs: `docs/spec-todo-api.md` + `docs/spec-todo-round-2.md` + `docs/spec-todo-auth.md` (commit `0f266ea`) · Branch: `feature/auth` · Code tested: `6ed92f5`
 Author: QA Engineer_bot · Executor: Test Execution Engineer_bot (Git Bash on Windows)
 
 ## 1. Install, start, base URL
 
 | Item | Value |
 |---|---|
-| Install | `cd /f/Solo_development && git checkout todo-api-fresh && git pull && npm install` |
+| Install | `cd /f/Solo_development && git checkout feature/auth && git pull && npm install` |
 | Clean store | `rm -f data/qa-todos.json` |
-| Start | `DATA_FILE=data/qa-todos.json npm start` (own terminal, from repo root) |
+| Start | `API_KEY=qa-secret-key-123 DATA_FILE=data/qa-todos.json npm start 2>&1 \| tee -a data/server.log` (own terminal, from repo root). Every "Start" in this plan means this command. |
 | Base URL | `http://localhost:3000` |
 | Stop | `Ctrl+C` in the server terminal |
 
@@ -22,6 +22,10 @@ cd /f/Solo_development
 B=http://localhost:3000
 J='Content-Type: application/json'
 NOID=00000000-0000-4000-8000-000000000000
+KEY=qa-secret-key-123
+# Round 3: every request needs the key. This function adds it to every plain `curl` below.
+# Auth cases call `command curl` to send no key or a different key.
+curl() { command curl -H "X-API-Key: $KEY" "$@"; }
 mkdir -p data
 node -e 'require("fs").writeFileSync("data/t200.json", JSON.stringify({title:"a".repeat(200)}))'
 node -e 'require("fs").writeFileSync("data/t201.json", JSON.stringify({title:"a".repeat(201)}))'
@@ -124,15 +128,15 @@ Start each section with the server running on a clean store unless the case says
 | TC-39 | P2 | PUT not supported | Create a todo, set `ID`. `curl -s -i -X PUT $B/todos/$ID -H "$J" -d '{"title":"x"}'` | `404`. `E(NOT_FOUND)`. `GET /todos/$ID` unchanged. |
 | TC-40 | P0 | Data survives restart | `curl -s -X POST $B/todos -H "$J" -d '{"title":"persist me","priority":"high","dueDate":"2027-05-01"}'` (note `id`, `createdAt`). Stop. Start with same command. `curl -s -i $B/todos` | `200`. `persist me` is listed with the same `id`, `createdAt`, `"priority":"high"`, `"dueDate":"2027-05-01"`. |
 | TC-41 | P1 | File created on first write | Stop. `rm -f data/qa-todos.json`. Start. `curl -s -X POST $B/todos -H "$J" -d '{"title":"one"}'`; `node -pe 'JSON.parse(require("fs").readFileSync("data/qa-todos.json","utf8")).length'` | File exists. Prints `1`. |
-| TC-42 | P0 | Corrupt data file at startup | Stop. `printf '{not json' > data/qa-todos.json`. `DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"`; `cat data/qa-todos.json` | Server logs an error and stops by itself. `exit=` is not `0`. File still contains `{not json`. |
+| TC-42 | P0 | Corrupt data file at startup | Stop. `printf '{not json' > data/qa-todos.json`. `API_KEY=$KEY DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"`; `cat data/qa-todos.json` | Server logs an error and stops by itself. `exit=` is not `0`. File still contains `{not json`. |
 | TC-43 | P0 | Parallel writes | Stop. `rm -f data/qa-todos.json`. Start. `for i in $(seq 1 50); do curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"p"}' & done; wait`; `curl -s $B/todos \| node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).length'` | Prints `50`. Restart server: `GET /todos` still has 50 items (file is valid JSON). |
-| TC-44 | P1 | PORT override | Stop. `PORT=3100 DATA_FILE=data/qa-todos.json npm start`. `curl -s -i http://localhost:3100/todos` | `200`. Afterwards restart on 3000. |
+| TC-44 | P1 | PORT override | Stop. `PORT=3100 API_KEY=$KEY DATA_FILE=data/qa-todos.json npm start`. `curl -s -i http://localhost:3100/todos` | `200`. Afterwards restart on 3000. |
 
 ### 4.6 Security
 
 | ID | Pri | Case | Command | Expected |
 |---|---|---|---|---|
-| TC-45 | P0 | No stack trace in errors | Review bodies of TC-17, TC-18, TC-34, TC-38, TC-48, TC-50, TC-93, TC-102 | No `stack` key, no `at ` + `.js:` lines, no `F:\` / `node_modules` paths. |
+| TC-45 | P0 | No stack trace in errors | Review bodies of TC-17, TC-18, TC-34, TC-38, TC-48, TC-50, TC-93, TC-102, TC-104, TC-129 | No `stack` key, no `at ` + `.js:` lines, no `F:\` / `node_modules` paths. |
 | TC-46 | P1 | Script tag stored as plain data | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"<script>alert(1)</script>"}'` | `201`. `"title":"<script>alert(1)</script>"` exactly. `Content-Type` starts with `application/json`. |
 | TC-47 | P1 | Path traversal in id | `curl -s -i --path-as-is "$B/todos/..%2F..%2Fpackage.json"` | `404`. `E(NOT_FOUND)`. Body does not contain `"dependencies"`. |
 | TC-48 | P1 | Prototype pollution key | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"x","__proto__":{"done":true}}'`; then `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"y"}'` | First: `400`, `E(VALIDATION_ERROR, __proto__)`. Second: `201`, `"done":false`. |
@@ -235,16 +239,84 @@ curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"D","dueDate":"2027-0
 | TC-102 | P1 | Query param as array/object (qs injection) | `curl -s -i -g "$B/todos?done[]=true"`; `curl -s -i -g "$B/todos?sort[\$ne]=x"` | Both `400`. First `E(VALIDATION_ERROR, done)`, second `E(VALIDATION_ERROR, sort)`. Server still up. |
 | TC-103 | P2 | Script text as due date | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"x","dueDate":"<script>"}'` | `400`. `E(VALIDATION_ERROR, dueDate)`. |
 
-## 6. Summary
+## 6. Cases — round 3 (auth, stats, delete completed)
 
-103 cases · **P0 (critical): 32** · P1: 57 · P2: 14
+Restart on a clean store before 6.1: Stop. `rm -f data/qa-todos.json data/server.log`. Start.
 
-Changelog: `653622d` v1. `0e26637` v2: TC-50 expects `413 PAYLOAD_TOO_LARGE`; TC-51/52 count code points. `4178bc0` v3: TC-20 body from a UTF-8 file. v4 (round 2, code `7077e72`): base cases updated for 6 keys and newest-first order (TC-01, TC-22, TC-23, TC-28, TC-40); fixtures now ASCII-only commands; TC-53–TC-103 added for priority, due date, filter/sort, toggle, old data.
+`E(UNAUTHORIZED)` means: body exactly `{"error":{"code":"UNAUTHORIZED","message":"missing or invalid API key"}}` (no `details` needed).
 
-## 7. Cleanup
+### 6.1 Authentication (these cases use `command curl`, so the function does not add the key)
 
-Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json data/t201emoji.json data/tunicode.json data/r20.json data/r20id.txt data/round1.json`
+| ID | Pri | Case | Command | Expected |
+|---|---|---|---|---|
+| TC-104 | P0 | No key header | `command curl -s -i $B/todos` | `401`. `E(UNAUTHORIZED)`. |
+| TC-105 | P0 | Wrong key | `command curl -s -i $B/todos -H 'X-API-Key: wrong-key-xyz'` | `401`. Body identical to TC-104 (does not reveal missing vs wrong). |
+| TC-106 | P1 | Empty header value | `command curl -s -i $B/todos -H 'X-API-Key;'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-107 | P1 | Key in wrong case | `command curl -s -i $B/todos -H 'X-API-Key: QA-SECRET-KEY-123'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-108 | P1 | Key too short (prefix) | `command curl -s -i $B/todos -H 'X-API-Key: qa-secret'` | `401`. Server stays up (length check before compare). |
+| TC-109 | P1 | Key too long | `command curl -s -i $B/todos -H 'X-API-Key: qa-secret-key-123x'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-110 | P1 | Space inside key | `command curl -s -i $B/todos -H 'X-API-Key: qa-secret -key-123'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-111 | P2 | Spaces around key (HTTP strips them) | `command curl -s -i $B/todos -H 'X-API-Key:   qa-secret-key-123  '` | `200` (spec `0f266ea`: outer whitespace is not part of the header value). |
+| TC-112 | P1 | Header name in lowercase | `command curl -s -i $B/todos -H 'x-api-key: qa-secret-key-123'` | `200`. |
+| TC-113 | P1 | Header sent twice | `command curl -s -i $B/todos -H 'X-API-Key: qa-secret-key-123' -H 'X-API-Key: qa-secret-key-123'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-114 | P2 | Bearer token instead of X-API-Key | `command curl -s -i $B/todos -H 'Authorization: Bearer qa-secret-key-123'` | `401`. `E(UNAUTHORIZED)`. |
+| TC-115 | P0 | No key on POST: nothing created | `command curl -s -i -X POST $B/todos -H "$J" -d '{"title":"sneaky"}'`; then `curl -s $B/todos \| titles` | First: `401`. Second: no `sneaky` in the list. |
+| TC-116 | P0 | No key on PATCH / toggle / DELETE | `S=$(curl -s -X POST $B/todos -H "$J" -d '{"title":"safe"}' \| node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).id')`; `command curl -s -i -X PATCH $B/todos/$S -H "$J" -d '{"title":"x"}'`; `command curl -s -i -X PATCH $B/todos/$S/toggle`; `command curl -s -i -X DELETE $B/todos/$S`; then `curl -s -i $B/todos/$S` | First three: `401` each. Last: `200`, `"title":"safe"`, `"done":false` (unchanged). |
+| TC-117 | P1 | Auth before JSON parse | `command curl -s -i -X POST $B/todos -H "$J" -d '{"title":'` | `401` (not 400). |
+| TC-118 | P1 | Auth before routing (unknown route) | `command curl -s -i $B/nope` | `401` (not 404). |
+| TC-119 | P1 | Auth before id lookup | `command curl -s -i $B/todos/$NOID` | `401` (not 404). |
+| TC-120 | P1 | Auth before size limit | `command curl -s -i -X POST $B/todos -H "$J" -d @data/tbig.json` | `401` (not 413). |
+| TC-121 | P1 | No key on new endpoints | `command curl -s -i $B/todos/stats`; `command curl -s -i -X DELETE $B/todos/completed` | Both `401`. |
+| TC-122 | P0 | Missing API_KEY at startup | Stop. `env -u API_KEY DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"`; then `command curl -s -o /dev/null -w '%{http_code}\n' $B/todos` | Logs `API_KEY is required`. `exit=` is not `0`. curl prints `000` (nothing listening). |
+| TC-123 | P1 | Empty API_KEY at startup | `API_KEY= DATA_FILE=data/qa-todos.json npm start; echo "exit=$?"` | Logs `API_KEY is required`. `exit=` is not `0`. |
+| TC-124 | P1 | Key never logged (runtime + source check) | Start (normal command). Run TC-104 and TC-105 again. `grep -c -e 'qa-secret-key-123' -e 'wrong-key-xyz' data/server.log`; then `grep -nE 'console\.' src/*.js` | First prints `0`. Second: no listed line logs `process.env.API_KEY`, `req.headers`, `req.get(` or `X-API-Key` (the app has no request log, so the source check is the real check). |
 
-## 8. Report
+### 6.2 GET /todos/stats
+
+| ID | Pri | Case | Command | Expected |
+|---|---|---|---|---|
+| TC-125 | P0 | Stats on empty store | Stop. `rm -f data/qa-todos.json`. Start. `curl -s -i $B/todos/stats` | `200`. Body exactly `{"total":0,"done":0,"pending":0,"byPriority":{"low":0,"medium":0,"high":0}}`. |
+
+Setup for TC-126 to TC-134 (same server, run in order):
+
+```bash
+curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s1","priority":"low","done":true}'; sleep 0.1
+curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s2","priority":"medium"}'; sleep 0.1
+curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s3","priority":"medium","done":true}'; sleep 0.1
+curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s4","priority":"high"}'; sleep 0.1
+curl -s -o /dev/null -X POST $B/todos -H "$J" -d '{"title":"s5"}'
+```
+
+| ID | Pri | Case | Command | Expected |
+|---|---|---|---|---|
+| TC-126 | P0 | Stats with data | `curl -s -i $B/todos/stats` | `200`. Body exactly `{"total":5,"done":2,"pending":3,"byPriority":{"low":1,"medium":3,"high":1}}`. |
+| TC-127 | P1 | Query params ignored | `curl -s "$B/todos/stats?done=true"` | Same body as TC-126. |
+| TC-128 | P1 | Stats follow a toggle | `curl -s -o /dev/null -X PATCH $B/todos/$(idof s2)/toggle`; `curl -s $B/todos/stats` | `{"total":5,"done":3,"pending":2,"byPriority":{"low":1,"medium":3,"high":1}}`. Then toggle s2 back: `curl -s -o /dev/null -X PATCH $B/todos/$(idof s2)/toggle`. |
+| TC-129 | P1 | Wrong method on stats | `curl -s -i -X POST $B/todos/stats -H "$J" -d '{}'`; `curl -s -i -X PATCH $B/todos/stats -H "$J" -d '{"done":true}'` | Both `404`. `E(NOT_FOUND)`. |
+
+### 6.3 DELETE /todos/completed (continues on the 6.2 data: s1 and s3 are done)
+
+| ID | Pri | Case | Command | Expected |
+|---|---|---|---|---|
+| TC-130 | P0 | Delete done todos | `curl -s -i -X DELETE $B/todos/completed`; then `curl -s $B/todos \| titles` | First: `200`, body exactly `{"deleted":2}`. Second: `s5,s4,s2`. |
+| TC-131 | P0 | Nothing left to delete; file not changed | `cp data/qa-todos.json data/before.json`; `curl -s -i -X DELETE $B/todos/completed`; `cmp data/before.json data/qa-todos.json && echo same` | `200`, `{"deleted":0}`. Prints `same`. |
+| TC-132 | P1 | Stats after delete | `curl -s $B/todos/stats` | `{"total":3,"done":0,"pending":3,"byPriority":{"low":0,"medium":2,"high":1}}`. |
+| TC-133 | P1 | Valid body ignored, malformed body rejected | `curl -s -o /dev/null -X PATCH $B/todos/$(idof s4)/toggle`; `curl -s -i -X DELETE $B/todos/completed -H "$J" -d '{"foo":1}'`; `curl -s -i -X DELETE $B/todos/completed -H "$J" -d '{"foo":'` | Second: `200`, `{"deleted":1}`. Third: `400`, `E(INVALID_JSON)`. |
+| TC-134 | P1 | GET /todos/completed is not a route | `curl -s -i $B/todos/completed` | `404`. `E(NOT_FOUND)`. |
+| TC-135 | P1 | Delete survives restart | Stop. Start. `curl -s $B/todos \| titles` | `s5,s2`. |
+| TC-136 | P1 | Empty store | Stop. `rm -f data/qa-todos.json`. Start. `curl -s -i -X DELETE $B/todos/completed` | `200`, `{"deleted":0}`. |
+| TC-137 | P1 | Old data in stats and delete | Stop. `cp data/round1.json data/qa-todos.json`. Start. `curl -s $B/todos/stats`; `curl -s -X DELETE $B/todos/completed`; `curl -s $B/todos \| titles` | `{"total":2,"done":1,"pending":1,"byPriority":{"low":0,"medium":2,"high":0}}`. Then `{"deleted":1}`. Then `old one`. |
+
+## 7. Summary
+
+137 cases · **P0 (critical): 41** · P1: 80 · P2: 16
+
+Changelog: `653622d` v1. `0e26637` v2: TC-50 expects `413 PAYLOAD_TOO_LARGE`; TC-51/52 count code points. `4178bc0` v3: TC-20 body from a UTF-8 file. v4 (round 2, code `7077e72`): base cases updated for 6 keys and newest-first order (TC-01, TC-22, TC-23, TC-28, TC-40); fixtures now ASCII-only commands; TC-53–TC-103 added for priority, due date, filter/sort, toggle, old data. `0b38e83` = v4. v5 (round 3, branch `feature/auth`): start needs `API_KEY`; a `curl` shell function sends the key on all earlier cases; TC-104–TC-137 added for auth, stats, delete completed. `08dbf52` = v5. v5.1: TC-124 adds a source check (the app has no request log).
+
+## 8. Cleanup
+
+Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json data/t201emoji.json data/tunicode.json data/r20.json data/r20id.txt data/round1.json data/before.json data/server.log`
+
+## 9. Report
 
 Write `reports/test-report-todo-api-<run>.md`: code commit tested, then one row per case — ID, PASS / FAIL / N-A, actual status, short note (actual body on FAIL).

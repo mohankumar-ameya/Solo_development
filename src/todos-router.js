@@ -71,6 +71,18 @@ router.get('/', handle(async (req, res) => {
   res.json(result);
 }));
 
+// Registered before GET /:id so "stats" is not treated as an id.
+router.get('/stats', handle(async (req, res) => {
+  const todos = await store.read();
+  const stats = { total: todos.length, done: 0, pending: 0, byPriority: { low: 0, medium: 0, high: 0 } };
+  for (const todo of todos) {
+    if (todo.done) stats.done += 1;
+    else stats.pending += 1;
+    stats.byPriority[todo.priority] += 1;
+  }
+  res.json(stats);
+}));
+
 router.get('/:id', handle(async (req, res) => {
   const todos = await store.read();
   res.json(todos[findIndex(todos, req.params.id)]);
@@ -94,6 +106,18 @@ router.patch('/:id', handle(async (req, res) => {
     return todos[index];
   });
   res.json(todo);
+}));
+
+// Registered before DELETE /:id so "completed" is not treated as an id.
+// The request body is ignored.
+router.delete('/completed', handle(async (req, res) => {
+  const deleted = await store.update((todos) => {
+    const before = todos.length;
+    const open = todos.filter((todo) => !todo.done);
+    todos.splice(0, todos.length, ...open);
+    return before - open.length;
+  });
+  res.json({ deleted });
 }));
 
 router.delete('/:id', handle(async (req, res) => {
