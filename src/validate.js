@@ -9,6 +9,11 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// Counts code points, so an emoji counts as one character, not two.
+function characterCount(text) {
+  return [...text].length;
+}
+
 function checkTitle(title, errors) {
   if (title === undefined || title === null) {
     errors.push({ field: 'title', message: 'title is required' });
@@ -16,7 +21,7 @@ function checkTitle(title, errors) {
     errors.push({ field: 'title', message: 'title must be a string' });
   } else if (title.trim().length === 0) {
     errors.push({ field: 'title', message: 'title must not be empty' });
-  } else if (title.trim().length > TITLE_MAX) {
+  } else if (characterCount(title.trim()) > TITLE_MAX) {
     errors.push({ field: 'title', message: `title must be at most ${TITLE_MAX} characters` });
   }
 }

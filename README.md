@@ -92,4 +92,5 @@ Every error uses the same shape:
 | 400 | `VALIDATION_ERROR` | A field rule is broken; `details` lists every broken field |
 | 400 | `INVALID_JSON` | The body is not valid JSON |
 | 404 | `NOT_FOUND` | Unknown or malformed id, or unknown route |
+| 413 | `PAYLOAD_TOO_LARGE` | The body is larger than 100 KB |
 | 500 | `INTERNAL_ERROR` | Unexpected server failure |
