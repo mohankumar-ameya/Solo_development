@@ -29,6 +29,7 @@ node -e 'require("fs").writeFileSync("data/t200pad.json", JSON.stringify({title:
 node -e 'require("fs").writeFileSync("data/tbig.json", JSON.stringify({title:"a".repeat(200000)}))'
 node -e 'require("fs").writeFileSync("data/t200emoji.json", JSON.stringify({title:"\u{1F680}".repeat(200)}))'
 node -e 'require("fs").writeFileSync("data/t201emoji.json", JSON.stringify({title:"\u{1F680}".repeat(201)}))'
+node -e 'require("fs").writeFileSync("data/tunicode.json", JSON.stringify({title:"Café ☕ 日本語 \u{1F680}"}))'
 ```
 
 Save a todo id for later cases (run after the server is up, see TC-01):
@@ -74,7 +75,7 @@ Start each section with the server running on a clean store unless the case says
 | TC-17 | P1 | Body is an array | `curl -s -i -X POST $B/todos -H "$J" -d '[{"title":"x"}]'` | `400`. `E(VALIDATION_ERROR)`. |
 | TC-18 | P0 | Malformed JSON | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"x"'` | `400`. `E(INVALID_JSON)`. Body is JSON, not HTML. |
 | TC-19 | P1 | No body | `curl -s -i -X POST $B/todos -H "$J"` | `400`. `E(VALIDATION_ERROR)`. |
-| TC-20 | P1 | Unicode and emoji title | `curl -s -i -X POST $B/todos -H "$J" -d '{"title":"Café ☕ 日本語 🚀"}'` | `201`. `"title":"Café ☕ 日本語 🚀"`. `GET /todos/<that id>` returns the same title. |
+| TC-20 | P1 | Unicode and emoji title (body from UTF-8 file; Windows curl mangles non-ASCII on the command line) | `curl -s -o data/r20.json -w '%{http_code}\n' -X POST $B/todos -H "$J" -d @data/tunicode.json`; then `node -e 'const fs=require("fs"),r=JSON.parse(fs.readFileSync("data/r20.json","utf8")),t=JSON.parse(fs.readFileSync("data/tunicode.json","utf8")).title;console.log(r.title===t);fs.writeFileSync("data/r20id.txt",r.id)'`; then `curl -s $B/todos/$(cat data/r20id.txt) \| node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).title===JSON.parse(require("fs").readFileSync("data/tunicode.json","utf8")).title'` | Prints `201`, then `true`, then `true`. Title is `Café ☕ 日本語 🚀`, stored and returned unchanged. |
 
 ### 4.2 Read — GET /todos, GET /todos/:id
 
@@ -137,12 +138,12 @@ Start each section with the server running on a clean store unless the case says
 
 52 cases · **P0 (critical): 18** · P1: 31 · P2: 3
 
-Changelog: `653622d` first version. v2: TC-50 now expects exactly `413 PAYLOAD_TOO_LARGE`; TC-51 is P1 and expects `201` (code points); TC-52 added (201 emoji → `400`). Spec `03d87b6`.
+Changelog: `653622d` v1. `0e26637` v2: TC-50 now expects exactly `413 PAYLOAD_TOO_LARGE`; TC-51 is P1 and expects `201` (code points); TC-52 added (201 emoji → `400`). Spec `03d87b6`. v3: TC-20 sends the body from a UTF-8 fixture file (Windows curl changed non-ASCII args to `?`).
 
 ## 6. Cleanup
 
-Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json data/t201emoji.json`
+Stop the server. `rm -f data/qa-todos.json data/t200.json data/t201.json data/t200pad.json data/tbig.json data/t200emoji.json data/t201emoji.json data/tunicode.json data/r20.json data/r20id.txt`
 
 ## 7. Report
 
-Write `reports/todo-api-test-report.md`: code commit tested, then one row per case — ID, PASS / FAIL / N-A, actual status, short note (actual body on FAIL).
+Write `reports/test-report-todo-api-<run>.md`: code commit tested, then one row per case — ID, PASS / FAIL / N-A, actual status, short note (actual body on FAIL).
