@@ -1,5 +1,11 @@
 'use strict';
 
+// Never run without auth: check the key before the app is built.
+if (!process.env.API_KEY) {
+  console.error('API_KEY is required');
+  process.exit(1);
+}
+
 const app = require('./app');
 const store = require('./store');
 
