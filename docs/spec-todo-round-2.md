@@ -75,7 +75,8 @@ Why date only: a due date is a day, not a moment; it avoids time-zone questions.
 
 ### Toggle
 
-- Request body is ignored (any body, or none). No body validation, so no 400 from the body.
+- The content of a valid JSON body is ignored (any fields, any value, or no body). No field validation.
+- Global body parsing still applies, like every other route: malformed JSON → `400 INVALID_JSON`, body over 100 KB → `413 PAYLOAD_TOO_LARGE`.
 - Path is matched before `/:id`, so `PATCH /todos/<id>/toggle` never hits the normal PATCH handler.
 - Goes through the store write queue like any other write.
 
