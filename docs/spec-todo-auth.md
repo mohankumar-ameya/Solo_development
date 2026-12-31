@@ -25,7 +25,7 @@ Builds on: [spec-todo-api.md](spec-todo-api.md) and [spec-todo-round-2.md](spec-
 | Key source | Env var `API_KEY`, read once at startup. One key only. |
 | Missing `API_KEY` at startup | Log `API_KEY is required` and exit non-zero. The server never runs open. |
 | Header | `X-API-Key` (header name is case-insensitive, as in HTTP). |
-| Match | Exact, case-sensitive, no trimming. Compare with `crypto.timingSafeEqual` (check lengths first) to avoid timing leaks. |
+| Match | Exact, case-sensitive. The app does no trimming of its own; Node's HTTP parser already strips leading/trailing spaces from header values (HTTP standard), so `"  key  "` arrives as `"key"` and passes. Spaces inside the value → no match → `401`. Compare with `crypto.timingSafeEqual` (check lengths first) to avoid timing leaks. |
 | Fail | Header missing, empty, or wrong → `401`, body `{ "error": { "code": "UNAUTHORIZED", "message": "missing or invalid API key" } }`. Same message for missing and wrong (do not reveal which). |
 | Scope | Every request: all `/todos` routes and unknown routes. No public endpoints. |
 | Order | Auth runs first, before body parsing and routing. So with no/wrong key: malformed JSON → `401`, unknown route → `401`, unknown id → `401`, body over 100 KB → `401`. |
