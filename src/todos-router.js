@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const express = require('express');
 const store = require('./store');
 const { notFound } = require('./errors');
-const { validateCreate, validateUpdate } = require('./validate');
+const { validateCreate, validateUpdate, validateListQuery } = require('./validate');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,6 +33,8 @@ router.post('/', handle(async (req, res) => {
     id: crypto.randomUUID(),
     title: fields.title,
     done: fields.done,
+    priority: fields.priority,
+    dueDate: fields.dueDate,
     createdAt: new Date().toISOString(),
   };
   await store.update((todos) => {
@@ -41,15 +43,47 @@ router.post('/', handle(async (req, res) => {
   res.status(201).json(todo);
 }));
 
+// Newest first; on equal createdAt, the one stored later comes first.
+function byCreatedDesc(a, b) {
+  return b.todo.createdAt.localeCompare(a.todo.createdAt) || b.index - a.index;
+}
+
+// Soonest due first, no due date last, then newest first.
+function byDueAsc(a, b) {
+  const aDue = a.todo.dueDate;
+  const bDue = b.todo.dueDate;
+  if (aDue !== bDue) {
+    if (aDue === null) return 1;
+    if (bDue === null) return -1;
+    return aDue.localeCompare(bDue);
+  }
+  return byCreatedDesc(a, b);
+}
+
 router.get('/', handle(async (req, res) => {
+  const { done, sort } = validateListQuery(req.query);
   const todos = await store.read();
-  todos.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  res.json(todos);
+  const result = todos
+    .map((todo, index) => ({ todo, index }))
+    .filter(({ todo }) => done === undefined || todo.done === done)
+    .sort(sort === 'due' ? byDueAsc : byCreatedDesc)
+    .map(({ todo }) => todo);
+  res.json(result);
 }));
 
 router.get('/:id', handle(async (req, res) => {
   const todos = await store.read();
   res.json(todos[findIndex(todos, req.params.id)]);
+}));
+
+// Registered before PATCH /:id. The request body is ignored.
+router.patch('/:id/toggle', handle(async (req, res) => {
+  const todo = await store.update((todos) => {
+    const index = findIndex(todos, req.params.id);
+    todos[index].done = !todos[index].done;
+    return todos[index];
+  });
+  res.json(todo);
 }));
 
 router.patch('/:id', handle(async (req, res) => {
