@@ -40,7 +40,20 @@ async function load() {
   if (!Array.isArray(todos)) {
     throw new StoreCorruptError(`data file ${file} must contain a JSON array`);
   }
-  return todos;
+  return todos.map(withDefaults);
+}
+
+// Todos saved before priority and dueDate existed get their defaults here,
+// so every response has both keys and the next save writes them back.
+function withDefaults(todo) {
+  return {
+    id: todo.id,
+    title: todo.title,
+    done: todo.done,
+    priority: todo.priority ?? 'medium',
+    dueDate: todo.dueDate ?? null,
+    createdAt: todo.createdAt,
+  };
 }
 
 async function save(todos) {
